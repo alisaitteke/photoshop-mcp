@@ -96,6 +96,19 @@ Split this wide banner into a 5-slide seamless Instagram carousel.
 More recipes (batch watermark, passport photos, CSV-driven cards, mockups, …) and
 pre-engineered prompt templates: [`docs/prompt-layer.md`](docs/prompt-layer.md).
 
+## Watch it in action
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=KA4h0NftuIY">
+    <img src="./images/video-nico-ia.png" alt="Watch on YouTube: Conecto Claude a Photoshop en 3 pasos, by Nico IA" width="720" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=KA4h0NftuIY"><b>Conecto Claude a Photoshop en 3 pasos</b></a> by <a href="https://www.youtube.com/@NicolasMinahk">Nico IA</a><br />
+  <sub>In Spanish. Connects Claude Desktop to Photoshop, then builds a jewelry campaign shot layer by layer.</sub>
+</p>
+
 ## Get started
 
 You need **Photoshop running** (Windows or macOS, any version 2012+) and **Node.js 18+**.
