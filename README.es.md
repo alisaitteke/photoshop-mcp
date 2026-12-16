@@ -23,7 +23,7 @@
 
 Un servidor Model Context Protocol (MCP) que permite a asistentes de IA como Claude y Cursor controlar Adobe Photoshop de forma programática. Esto permite crear diseños, manipular imágenes y automatizar flujos de trabajo de Photoshop mediante comandos en lenguaje natural mientras se trabaja en el IDE — o a través de la **interfaz web independiente** incluida, que admite tanto claves de API como cuentas de suscripción CLI (Claude Code / Gemini CLI). La UI también ofrece un modo **Action Plan (beta)** opt-in que planifica cada paso de Photoshop en una sola llamada al LLM y los ejecuta en un único paso.
 
-## Míralo en acción
+## Video de la comunidad
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=KA4h0NftuIY">
@@ -32,7 +32,7 @@ Un servidor Model Context Protocol (MCP) que permite a asistentes de IA como Cla
 </p>
 
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=KA4h0NftuIY"><b>Conecto Claude a Photoshop en 3 pasos</b></a>, de <a href="https://www.youtube.com/@NicolasMinahk">Nico IA</a><br />
+  <a href="https://www.youtube.com/watch?v=KA4h0NftuIY"><b>Conecto Claude a Photoshop en 3 pasos</b></a>, un tutorial de <a href="https://www.youtube.com/@NicolasMinahk">Nico IA</a><br />
   <sub>Conecta Claude Desktop con Photoshop y crea una foto de campaña para un anillo, capa por capa.</sub>
 </p>
 
