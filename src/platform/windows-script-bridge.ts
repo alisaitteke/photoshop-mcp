@@ -18,7 +18,7 @@ export const WINDOWS_RESULT_ENV = 'PSMCP_RESULT';
 export function buildWindowsBridgeScript(): string {
   return `
 On Error Resume Next
-Dim shell, jsxPath, outFile, photoshopApp, result, jsxForJs
+Dim shell, jsxPath, outFile, photoshopApp, result, jsxFile
 
 Sub WriteResult(text)
     On Error Resume Next
@@ -59,9 +59,8 @@ If Err.Number <> 0 Then
 End If
 
 Err.Clear
-jsxForJs = Replace(jsxPath, "\\", "\\\\")
-jsxForJs = Replace(jsxForJs, "'", "\\'")
-result = photoshopApp.DoJavaScript("$.evalFile('" & jsxForJs & "')")
+Set jsxFile = CreateObject("Scripting.FileSystemObject").GetFile(jsxPath)
+result = photoshopApp.DoJavaScript("$.evalFile(new File(""" & Replace(jsxFile.Path, "\\", "/") & """))")
 
 If Err.Number <> 0 Then
     WriteResult "ERROR: " & Err.Description
