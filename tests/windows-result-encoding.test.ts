@@ -44,9 +44,41 @@ describe('Windows cscript bridge encoding', () => {
     expect(script).toContain(`Environment("PROCESS")("${WINDOWS_RESULT_ENV}")`);
     expect(script).toContain('CreateTextFile(outFile, True, True)');
     expect(script).toContain('Err.Clear');
-    expect(script).toContain('Replace(jsxPath, "\\", "\\\\")');
-    expect(script).toContain('Replace(jsxForJs, "\'", "\\\'")');
+    expect(script).toContain(
+      'Set jsxFile = CreateObject("Scripting.FileSystemObject").GetFile(jsxPath)'
+    );
+    expect(script).toContain('Replace(jsxFile.Path, "\\", "/")');
+    expect(script).toContain(
+      'DoJavaScript("$.evalFile(new File(""" & Replace(jsxFile.Path, "\\", "/") & """))")'
+    );
     expect(script).not.toContain('WScript.Echo result');
+  });
+
+  it('passes an apostrophe-containing JSX path as a double-quoted ExtendScript File', () => {
+    const script = buildWindowsBridgeScript();
+
+    expect(script).not.toContain('Replace(jsxPath');
+    expect(script).not.toContain('Replace(jsxForJs');
+    expect(script).not.toContain("$.evalFile('");
+
+    const jsxPath = "C:\\Users\\y'd'x\\AppData\\Local\\Temp\\photoshop-script-1.jsx";
+    const jsxPathInJs = jsxPath.replace(/\\/g, '/');
+    const jsCode = `$.evalFile(new File("${jsxPathInJs}"))`;
+    const receivedPaths: string[] = [];
+
+    class FakeFile {
+      path: string;
+
+      constructor(path: string) {
+        this.path = path;
+      }
+    }
+
+    new Function('$', 'File', jsCode)(
+      { evalFile: (file: FakeFile) => receivedPaths.push(file.path) },
+      FakeFile
+    );
+    expect(receivedPaths).toEqual([jsxPathInJs]);
   });
 
   it('round-trips characters that GBK mis-decodes as plausible UTF-8', () => {
