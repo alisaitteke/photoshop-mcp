@@ -99,14 +99,14 @@ pre-engineered prompt templates: [`docs/prompt-layer.md`](docs/prompt-layer.md).
 ## Watch it in action
 
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=KA4h0NftuIY">
-    <img src="./images/video-nico-ia.png" alt="Watch on YouTube: Conecto Claude a Photoshop en 3 pasos, by Nico IA" width="720" />
+  <a href="https://www.youtube.com/watch?v=aJvA4vfeW58">
+    <img src="./images/video-outstander.jpg" alt="Watch on YouTube: Ai + Photoshop MCP: How Make Pro Designs With AI (No AI Slop), by Outstander" width="480" />
   </a>
 </p>
 
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=KA4h0NftuIY"><b>Conecto Claude a Photoshop en 3 pasos</b></a> by <a href="https://www.youtube.com/@NicolasMinahk">Nico IA</a><br />
-  <sub>In Spanish. Connects Claude Desktop to Photoshop, then builds a jewelry campaign shot layer by layer.</sub>
+  <a href="https://www.youtube.com/watch?v=aJvA4vfeW58"><b>Ai + Photoshop MCP: How Make Pro Designs With AI (No AI Slop)</b></a> by Outstander<br />
+  <sub>In English. Connects Claude Code or Codex to Photoshop, then builds editable, layered designs.</sub>
 </p>
 
 ## Get started
