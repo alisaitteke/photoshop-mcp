@@ -19,8 +19,8 @@ names live in plugin skills so they load only when the request matches:
 
 | Skill | Path |
 |-------|------|
-| `photoshop-remove-background` | [`skills/photoshop-remove-background/SKILL.md`](../skills/photoshop-remove-background/SKILL.md) |
-| `photoshop-recipes` | [`skills/photoshop-recipes/SKILL.md`](../skills/photoshop-recipes/SKILL.md) |
+| `photoshop-remove-background` | [`skills/photoshop-remove-background/SKILL.md`](https://github.com/alisaitteke/photoshop-mcp/blob/master/skills/photoshop-remove-background/SKILL.md) |
+| `photoshop-recipes` | [`skills/photoshop-recipes/SKILL.md`](https://github.com/alisaitteke/photoshop-mcp/blob/master/skills/photoshop-recipes/SKILL.md) |
 
 Cursor discovers `skills/` next to [`.cursor-plugin/plugin.json`](../.cursor-plugin/plugin.json).
 Claude Code discovers the same directory next to [`.claude-plugin/plugin.json`](../.claude-plugin/plugin.json).

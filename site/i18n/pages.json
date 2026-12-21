@@ -2,7 +2,7 @@
   "en": {
     "landing": {
       "title": "Photoshop MCP — Tell Photoshop what you want",
-      "description": "Connect Claude, Cursor and any MCP client to Adobe Photoshop. Remove backgrounds, retouch, color grade and batch export from a chat — in one undo step. Free and open source, macOS and Windows."
+      "description": "Connect Claude, Cursor and any MCP client to Adobe Photoshop. Remove backgrounds, retouch, color grade and batch export from a chat — in one undo step. Free and source-available, macOS and Windows."
     },
     "recipes": {
       "title": "Photoshop MCP recipes — 16 ready-made workflows",
@@ -32,7 +32,7 @@
   "tr": {
     "landing": {
       "title": "Photoshop MCP — Photoshop’a ne istediğinizi yazın",
-      "description": "Claude, Cursor ve diğer MCP istemcilerini Adobe Photoshop’a bağlayın. Arka plan silme, rötuş, renk düzenleme ve toplu dışa aktarma; sohbetten, tek geri alma adımıyla. Ücretsiz ve açık kaynak, macOS ve Windows."
+      "description": "Claude, Cursor ve diğer MCP istemcilerini Adobe Photoshop’a bağlayın. Arka plan silme, rötuş, renk düzenleme ve toplu dışa aktarma; sohbetten, tek geri alma adımıyla. Ücretsiz ve kaynağı açık, macOS ve Windows."
     },
     "recipes": {
       "title": "Photoshop MCP tarifleri — 16 hazır iş akışı",
@@ -62,7 +62,7 @@
   "zh": {
     "landing": {
       "title": "Photoshop MCP — 把想做的事告诉 Photoshop",
-      "description": "把 Claude、Cursor 等 MCP 客户端连接到 Adobe Photoshop。在聊天里完成抠图、修图、调色与批量导出，只占一步撤销。免费开源，支持 macOS 与 Windows。"
+      "description": "把 Claude、Cursor 等 MCP 客户端连接到 Adobe Photoshop。在聊天里完成抠图、修图、调色与批量导出，只占一步撤销。免费且源代码可用，支持 macOS 与 Windows。"
     },
     "recipes": {
       "title": "Photoshop MCP 配方 — 16 个开箱即用流程",
@@ -92,7 +92,7 @@
   "es": {
     "landing": {
       "title": "Photoshop MCP — Dile a Photoshop lo que quieres",
-      "description": "Conecta Claude, Cursor y cualquier cliente MCP con Adobe Photoshop. Quita fondos, retoca, ajusta color y exporta en lote desde un chat, en un solo paso de deshacer. Gratis y de código abierto, macOS y Windows."
+      "description": "Conecta Claude, Cursor y cualquier cliente MCP con Adobe Photoshop. Quita fondos, retoca, ajusta color y exporta en lote desde un chat, en un solo paso de deshacer. Gratis y con código fuente disponible, macOS y Windows."
     },
     "recipes": {
       "title": "Recetas de Photoshop MCP — 16 flujos listos para usar",
@@ -122,7 +122,7 @@
   "de": {
     "landing": {
       "title": "Photoshop MCP — Sag Photoshop, was du willst",
-      "description": "Verbinde Claude, Cursor und jeden MCP-Client mit Adobe Photoshop. Hintergrund entfernen, retuschieren, Farben angleichen und stapelweise exportieren — aus dem Chat, in einem Rückgängig-Schritt. Kostenlos und quelloffen, macOS und Windows."
+      "description": "Verbinde Claude, Cursor und jeden MCP-Client mit Adobe Photoshop. Hintergrund entfernen, retuschieren, Farben angleichen und stapelweise exportieren — aus dem Chat, in einem Rückgängig-Schritt. Kostenlos mit verfügbarem Quellcode, macOS und Windows."
     },
     "recipes": {
       "title": "Photoshop-MCP-Rezepte — 16 fertige Arbeitsabläufe",
@@ -152,7 +152,7 @@
   "ja": {
     "landing": {
       "title": "Photoshop MCP — やりたいことを Photoshop に伝えるだけ",
-      "description": "Claude、Cursor など MCP クライアントを Adobe Photoshop につなぎます。背景の切り抜き、レタッチ、カラーグレーディング、一括書き出しをチャットから、取り消し 1 回分で。無料・オープンソース、macOS と Windows に対応。"
+      "description": "Claude、Cursor など MCP クライアントを Adobe Photoshop につなぎます。背景の切り抜き、レタッチ、カラーグレーディング、一括書き出しをチャットから、取り消し 1 回分で。無料・ソースアベイラブル、macOS と Windows に対応。"
     },
     "recipes": {
       "title": "Photoshop MCP のレシピ — すぐ使える 16 のワークフロー",

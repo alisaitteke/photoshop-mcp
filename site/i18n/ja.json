@@ -5,7 +5,7 @@
   "hero": {
     "title": "やりたいことを、Photoshop に伝えるだけ。",
     "lead": "Photoshop MCP は Claude や Cursor をはじめ、あらゆる MCP クライアントを Adobe Photoshop につなぎます。背景の切り抜き、レタッチ、カラーグレーディング、一括書き出しを、チャットから、取り消し 1 回分の操作で。",
-    "trust": "MIT ライセンスの無料オープンソース。macOS と Windows、Photoshop 2012〜2025 に対応。",
+    "trust": "無料のソースアベイラブル（MIT NON-AI）。macOS と Windows、Photoshop 2012〜2025 に対応。",
     "installIn": "インストール先",
     "setupGuide": "詳しいセットアップ",
     "demo": {
@@ -124,7 +124,7 @@
     "items": [
       {
         "q": "これは Adobe 公式の製品ですか？",
-        "a": "いいえ。Photoshop MCP はコミュニティが維持する独立したオープンソースプロジェクトです。Adobe とは無関係で、承認も受けていません。Photoshop は Adobe Inc. の商標です。"
+        "a": "いいえ。Photoshop MCP はコミュニティが維持する独立したソースアベイラブルプロジェクトです。Adobe とは無関係で、承認も受けていません。Photoshop は Adobe Inc. の商標です。"
       },
       {
         "q": "API キーは必要ですか？",
@@ -168,7 +168,7 @@
     "issues": "問題を報告",
     "disclaimer": "非公式のコミュニティプロジェクトであり、Adobe Inc. とは無関係で承認も受けていません。Adobe および Photoshop は Adobe Inc. の商標です。",
     "builtBy": "制作",
-    "license": "MIT ライセンス"
+    "license": "MIT NON-AI ライセンス"
   },
   "gs": {
     "prereqTitle": "はじめる前に",

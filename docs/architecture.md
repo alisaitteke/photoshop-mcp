@@ -174,7 +174,7 @@ photoshop-mcp/
 
 **Ali Sait Teke** — Full-Stack engineer and AI-era software architect (Python, Go, Node.js, React, Next.js, Vue).
 
-This project demonstrates end-to-end systems work: MCP protocol integration, cross-platform desktop automation, structured error design for LLM agents, and a production-minded local UI — built as open source for the creative-automation and developer-tools community.
+This project demonstrates end-to-end systems work: MCP protocol integration, cross-platform desktop automation, structured error design for LLM agents, and a production-minded local UI — built as a source-available project for the creative-automation and developer-tools community.
 
 - **Portfolio:** [alisait.com](https://alisait.com)
 - **GitHub:** [github.com/alisaitteke](https://github.com/alisaitteke)

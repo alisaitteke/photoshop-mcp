@@ -5,7 +5,7 @@
   "hero": {
     "title": "Photoshop’a ne istediğinizi yazın.",
     "lead": "Photoshop MCP; Claude, Cursor ve diğer MCP istemcilerini Adobe Photoshop’a bağlar. Arka plan silme, rötuş, renk düzenleme, toplu dışa aktarma — sohbetten, tek geri alma adımıyla.",
-    "trust": "Ücretsiz ve açık kaynak (MIT). macOS ve Windows’ta, Photoshop 2012–2025 ile çalışır.",
+    "trust": "Ücretsiz ve kaynağı açık (MIT NON-AI). macOS ve Windows’ta, Photoshop 2012–2025 ile çalışır.",
     "installIn": "Şuraya kur",
     "setupGuide": "Ayrıntılı kurulum",
     "demo": {
@@ -124,7 +124,7 @@
     "items": [
       {
         "q": "Bu resmi bir Adobe ürünü mü?",
-        "a": "Hayır. Photoshop MCP bağımsız, topluluk tarafından geliştirilen açık kaynak bir projedir. Adobe ile bağlantılı değildir ve Adobe tarafından onaylanmamıştır. Photoshop, Adobe Inc.’in ticari markasıdır."
+        "a": "Hayır. Photoshop MCP bağımsız, topluluk tarafından geliştirilen, kaynağı açık bir projedir. Adobe ile bağlantılı değildir ve Adobe tarafından onaylanmamıştır. Photoshop, Adobe Inc.’in ticari markasıdır."
       },
       {
         "q": "API anahtarı gerekiyor mu?",
@@ -168,7 +168,7 @@
     "issues": "Sorun bildir",
     "disclaimer": "Resmi olmayan topluluk projesi; Adobe Inc. ile bağlantılı değildir ve Adobe tarafından onaylanmamıştır. Adobe ve Photoshop, Adobe Inc.’in ticari markalarıdır.",
     "builtBy": "Geliştiren",
-    "license": "MIT lisansı"
+    "license": "MIT NON-AI lisansı"
   },
   "gs": {
     "prereqTitle": "Başlamadan önce",

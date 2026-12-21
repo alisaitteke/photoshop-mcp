@@ -5,7 +5,7 @@
   "hero": {
     "title": "把想做的事告诉 Photoshop。",
     "lead": "Photoshop MCP 把 Claude、Cursor 以及任何 MCP 客户端连接到 Adobe Photoshop。抠图、修图、调色、批量导出——在聊天里完成，只占一步撤销。",
-    "trust": "免费开源（MIT）。支持 macOS 与 Windows，兼容 Photoshop 2012 至 2025。",
+    "trust": "免费且源代码可用（MIT NON-AI）。支持 macOS 与 Windows，兼容 Photoshop 2012 至 2025。",
     "installIn": "安装到",
     "setupGuide": "完整安装指南",
     "demo": {
@@ -124,7 +124,7 @@
     "items": [
       {
         "q": "这是 Adobe 官方产品吗？",
-        "a": "不是。Photoshop MCP 是由社区维护的独立开源项目，与 Adobe 无关，也未获得 Adobe 认可。Photoshop 是 Adobe Inc. 的商标。"
+        "a": "不是。Photoshop MCP 是由社区维护的独立源代码可用项目，与 Adobe 无关，也未获得 Adobe 认可。Photoshop 是 Adobe Inc. 的商标。"
       },
       {
         "q": "需要 API Key 吗？",
@@ -168,7 +168,7 @@
     "issues": "反馈问题",
     "disclaimer": "非官方社区项目，与 Adobe Inc. 无关，也未获其认可。Adobe 和 Photoshop 是 Adobe Inc. 的商标。",
     "builtBy": "作者",
-    "license": "MIT 许可证"
+    "license": "MIT NON-AI 许可证"
   },
   "gs": {
     "prereqTitle": "开始之前",

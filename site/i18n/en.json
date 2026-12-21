@@ -5,7 +5,7 @@
   "hero": {
     "title": "Tell Photoshop what you want.",
     "lead": "Photoshop MCP connects Claude, Cursor and any MCP client to Adobe Photoshop. Remove backgrounds, retouch, color grade, batch export — from a chat, in one undo step.",
-    "trust": "Free and open source (MIT). Runs on macOS and Windows with Photoshop 2012 through 2025.",
+    "trust": "Free and source-available (MIT NON-AI). Runs on macOS and Windows with Photoshop 2012 through 2025.",
     "installIn": "Install in",
     "setupGuide": "Full setup guide",
     "demo": {
@@ -124,7 +124,7 @@
     "items": [
       {
         "q": "Is this an official Adobe product?",
-        "a": "No. Photoshop MCP is an independent, community-maintained open-source project. It is not affiliated with or endorsed by Adobe. Photoshop is a trademark of Adobe Inc."
+        "a": "No. Photoshop MCP is an independent, community-maintained source-available project. It is not affiliated with or endorsed by Adobe. Photoshop is a trademark of Adobe Inc."
       },
       {
         "q": "Do I need an API key?",
@@ -168,7 +168,7 @@
     "issues": "Report an issue",
     "disclaimer": "Unofficial community project, not affiliated with or endorsed by Adobe Inc. Adobe and Photoshop are trademarks of Adobe Inc.",
     "builtBy": "Built by",
-    "license": "MIT license"
+    "license": "MIT NON-AI license"
   },
   "gs": {
     "prereqTitle": "Before you start",
