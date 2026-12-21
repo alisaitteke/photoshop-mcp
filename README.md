@@ -96,19 +96,6 @@ Split this wide banner into a 5-slide seamless Instagram carousel.
 More recipes (batch watermark, passport photos, CSV-driven cards, mockups, …) and
 pre-engineered prompt templates: [`docs/prompt-layer.md`](docs/prompt-layer.md).
 
-## Watch it in action
-
-<p align="center">
-  <a href="https://www.youtube.com/watch?v=aJvA4vfeW58">
-    <img src="./images/video-outstander.jpg" alt="Watch on YouTube: Ai + Photoshop MCP: How Make Pro Designs With AI (No AI Slop), by Outstander" width="480" />
-  </a>
-</p>
-
-<p align="center">
-  <a href="https://www.youtube.com/watch?v=aJvA4vfeW58"><b>Ai + Photoshop MCP: How Make Pro Designs With AI (No AI Slop)</b></a> by Outstander<br />
-  <sub>In English. Connects Claude Code or Codex to Photoshop, then builds editable, layered designs.</sub>
-</p>
-
 ## Get started
 
 You need **Photoshop running** (Windows or macOS, any version 2012+) and **Node.js 18+**.
