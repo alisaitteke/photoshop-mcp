@@ -15,7 +15,7 @@
 [![npm version](https://img.shields.io/npm/v/@alisaitteke/photoshop-mcp.svg)](https://www.npmjs.com/package/@alisaitteke/photoshop-mcp)
 [![GitHub release](https://img.shields.io/github/v/release/alisaitteke/photoshop-mcp?include_prereleases)](https://github.com/alisaitteke/photoshop-mcp/releases)
 [![Action Plan](https://img.shields.io/badge/Action%20Plan-beta-amber.svg)](#action-plan-beta)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT NON-AI](https://img.shields.io/badge/License-MIT--NON--AI-yellow.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue.svg)](https://www.typescriptlang.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS-lightgrey.svg)]()
 
@@ -831,7 +831,7 @@ yapılandırılmış hata kurtarma ve üretim odaklı yerel öncelikli UI (Vue 3
 
 ## Lisans
 
-MIT
+[MIT NON-AI Lisansı](LICENSE). İnsan kullanımı, AI destekli kodlama, erişim ve atıf serbesttir. Proje içeriğinin ML/AI modellerini eğitmek, ince ayar yapmak veya geliştirmek için kullanılması yasaktır. 1.7.38 ve önceki sürümler MIT Lisansı altında sunulmaya devam eder.
 
 ## Anonim Kullanım Analitiği
 

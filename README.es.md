@@ -15,7 +15,7 @@
 [![npm version](https://img.shields.io/npm/v/@alisaitteke/photoshop-mcp.svg)](https://www.npmjs.com/package/@alisaitteke/photoshop-mcp)
 [![GitHub release](https://img.shields.io/github/v/release/alisaitteke/photoshop-mcp?include_prereleases)](https://github.com/alisaitteke/photoshop-mcp/releases)
 [![Action Plan](https://img.shields.io/badge/Action%20Plan-beta-amber.svg)](#action-plan-beta)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT NON-AI](https://img.shields.io/badge/License-MIT--NON--AI-yellow.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue.svg)](https://www.typescriptlang.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS-lightgrey.svg)]()
 
@@ -741,7 +741,7 @@ Este proyecto surgió de una pregunta práctica: *¿cómo se hace que Photoshop 
 
 ## Licencia
 
-MIT
+[Licencia MIT NON-AI](LICENSE). Se permiten el uso humano, la programación asistida por IA, la recuperación y la citación. Queda prohibido usar el contenido del proyecto para entrenar, ajustar o mejorar modelos de ML/IA. Las versiones 1.7.38 y anteriores siguen disponibles bajo la Licencia MIT.
 
 ## Análisis de uso anónimo
 

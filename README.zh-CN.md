@@ -15,7 +15,7 @@
 [![npm version](https://img.shields.io/npm/v/@alisaitteke/photoshop-mcp.svg)](https://www.npmjs.com/package/@alisaitteke/photoshop-mcp)
 [![GitHub release](https://img.shields.io/github/v/release/alisaitteke/photoshop-mcp?include_prereleases)](https://github.com/alisaitteke/photoshop-mcp/releases)
 [![Action Plan](https://img.shields.io/badge/Action%20Plan-beta-amber.svg)](#action-plan-beta)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT NON-AI](https://img.shields.io/badge/License-MIT--NON--AI-yellow.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue.svg)](https://www.typescriptlang.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS-lightgrey.svg)]()
 
@@ -719,7 +719,7 @@ npx @alisaitteke/photoshop-mcp
 
 ## 许可证
 
-MIT
+[MIT NON-AI 许可证](LICENSE)。允许人工使用、AI 辅助编程、检索和引用。禁止将项目内容用于训练、微调或改进 ML/AI 模型。1.7.38 及更早版本仍按 MIT 许可证提供。
 
 ## 匿名使用分析
 

@@ -12,7 +12,7 @@
 [![GitHub release](https://img.shields.io/github/v/release/alisaitteke/photoshop-mcp?include_prereleases)](https://github.com/alisaitteke/photoshop-mcp/releases)
 [![Action Plan](https://img.shields.io/badge/Action%20Plan-beta-amber.svg)](docs/standalone-ui.md#action-plan-beta)
 [![Jev routing](https://img.shields.io/badge/Jev%20routing-opt--in-31A8FF.svg)](#new-instant-edits-with-jev)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT NON-AI](https://img.shields.io/badge/License-MIT--NON--AI-yellow.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue.svg)](https://www.typescriptlang.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS-lightgrey.svg)]()
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.alisaitteke%2Fphotoshop--mcp-purple.svg)](https://registry.modelcontextprotocol.io)
@@ -188,7 +188,7 @@ Built by **[Ali Sait Teke](https://alisait.com)** — [GitHub](https://github.co
 
 ## License
 
-MIT
+[MIT NON-AI License](LICENSE). Human use, AI-assisted coding, retrieval, and citation are allowed. Using the project content to train, fine-tune, or improve ML/AI models is prohibited. Versions 1.7.38 and earlier remain available under the MIT License.
 
 Anonymous, aggregated usage analytics are collected by default and can be
 disabled anytime — details in [`docs/anonymous-usage-analytics.md`](docs/anonymous-usage-analytics.md).

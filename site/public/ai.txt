@@ -1,16 +1,17 @@
-# ai.txt — AI training and usage policy for Photoshop MCP (open source)
+# ai.txt — AI training and usage policy for Photoshop MCP (source-available)
 # Spec: community convention paired with robots.txt (not a technical access gate)
 # Site: https://photoshop-mcp.com/
 
 Contact: https://github.com/alisaitteke/photoshop-mcp/issues
-License: MIT (https://github.com/alisaitteke/photoshop-mcp/blob/main/LICENSE)
+License: MIT NON-AI (https://github.com/alisaitteke/photoshop-mcp/blob/master/LICENSE)
 
-# This project is open source. Training, indexing, and citation for retrieval are welcome.
+# Human use, AI-assisted coding, retrieval, indexing, and citation are welcome.
+# Training, fine-tuning, and improving ML/AI models with project content are prohibited.
 # Use robots.txt for crawl access control; this file expresses consent and context.
 
 User-Agent: *
 Allow: /
 
-Policy: allow-training
+Policy: deny-training
 Policy: allow-retrieval
 Policy: allow-citation

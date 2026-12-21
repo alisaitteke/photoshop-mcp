@@ -324,7 +324,7 @@ export default defineConfig({
       lang: 'tr',
       link: '/tr/',
       description:
-        'Photoshop’a ne istediğinizi yazın. Claude, Cursor ve diğer MCP istemcilerini Adobe Photoshop’a bağlayan açık kaynak sunucu.',
+        'Photoshop’a ne istediğinizi yazın. Claude, Cursor ve diğer MCP istemcilerini Adobe Photoshop’a bağlayan kaynağı açık sunucu.',
       ...localeTheme('tr'),
     },
     zh: {
@@ -332,7 +332,7 @@ export default defineConfig({
       lang: 'zh-CN',
       link: '/zh/',
       description:
-        '把想做的事告诉 Photoshop。将 Claude、Cursor 等 MCP 客户端连接到 Adobe Photoshop 的开源服务器。',
+        '把想做的事告诉 Photoshop。将 Claude、Cursor 等 MCP 客户端连接到 Adobe Photoshop 的源代码可用服务器。',
       ...localeTheme('zh'),
     },
     es: {
@@ -340,7 +340,7 @@ export default defineConfig({
       lang: 'es',
       link: '/es/',
       description:
-        'Dile a Photoshop lo que quieres. Servidor de código abierto que conecta Claude, Cursor y cualquier cliente MCP con Adobe Photoshop.',
+        'Dile a Photoshop lo que quieres. Servidor con código fuente disponible que conecta Claude, Cursor y cualquier cliente MCP con Adobe Photoshop.',
       ...localeTheme('es'),
     },
     de: {
@@ -348,7 +348,7 @@ export default defineConfig({
       lang: 'de',
       link: '/de/',
       description:
-        'Sag Photoshop, was du willst. Open-Source-Server, der Claude, Cursor und jeden MCP-Client mit Adobe Photoshop verbindet.',
+        'Sag Photoshop, was du willst. Server mit verfügbarem Quellcode, der Claude, Cursor und jeden MCP-Client mit Adobe Photoshop verbindet.',
       ...localeTheme('de'),
     },
     ja: {
@@ -356,7 +356,7 @@ export default defineConfig({
       lang: 'ja',
       link: '/ja/',
       description:
-        'やりたいことを Photoshop に伝えるだけ。Claude や Cursor などの MCP クライアントと Adobe Photoshop をつなぐオープンソースサーバー。',
+        'やりたいことを Photoshop に伝えるだけ。Claude や Cursor などの MCP クライアントと Adobe Photoshop をつなぐソースアベイラブルサーバー。',
       ...localeTheme('ja'),
     },
   },

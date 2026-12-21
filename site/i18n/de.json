@@ -5,7 +5,7 @@
   "hero": {
     "title": "Sag Photoshop, was du willst.",
     "lead": "Photoshop MCP verbindet Claude, Cursor und jeden anderen MCP-Client mit Adobe Photoshop. Hintergrund entfernen, retuschieren, Farben angleichen, stapelweise exportieren — aus dem Chat, in einem einzigen Rückgängig-Schritt.",
-    "trust": "Kostenlos und quelloffen (MIT). Läuft unter macOS und Windows mit Photoshop 2012 bis 2025.",
+    "trust": "Kostenlos mit verfügbarem Quellcode (MIT NON-AI). Läuft unter macOS und Windows mit Photoshop 2012 bis 2025.",
     "installIn": "Installieren in",
     "setupGuide": "Vollständige Anleitung",
     "demo": {
@@ -124,7 +124,7 @@
     "items": [
       {
         "q": "Ist das ein offizielles Adobe-Produkt?",
-        "a": "Nein. Photoshop MCP ist ein unabhängiges, von der Community gepflegtes Open-Source-Projekt. Es steht in keiner Verbindung zu Adobe und wird von Adobe nicht unterstützt. Photoshop ist eine Marke von Adobe Inc."
+        "a": "Nein. Photoshop MCP ist ein unabhängiges, von der Community gepflegtes Projekt mit verfügbarem Quellcode. Es steht in keiner Verbindung zu Adobe und wird von Adobe nicht unterstützt. Photoshop ist eine Marke von Adobe Inc."
       },
       {
         "q": "Brauche ich einen API-Schlüssel?",
@@ -168,7 +168,7 @@
     "issues": "Problem melden",
     "disclaimer": "Inoffizielles Community-Projekt, weder mit Adobe Inc. verbunden noch von Adobe unterstützt. Adobe und Photoshop sind Marken von Adobe Inc.",
     "builtBy": "Gebaut von",
-    "license": "MIT-Lizenz"
+    "license": "MIT NON-AI-Lizenz"
   },
   "gs": {
     "prereqTitle": "Bevor du anfängst",

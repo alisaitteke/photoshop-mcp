@@ -369,4 +369,4 @@ Do **not** open a public issue for security vulnerabilities. Follow [SECURITY.md
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the [MIT License](LICENSE).
+By contributing, you agree that your contributions will be licensed under the [MIT NON-AI License](LICENSE).

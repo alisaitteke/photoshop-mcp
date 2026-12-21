@@ -38,7 +38,7 @@ I spent the last months making Photoshop controllable by AI agents — not with 
 
 When LLMs call Photoshop one command at a time, they burn tokens, guess layer types, and break on the first ExtendScript error. Real creative workflows need undoable multi-step runs and a way for the agent to recover.
 
-**What I built (open source)**
+**What I built (source-available)**
 
 - **Photoshop MCP** — 128 tools incl. 17 recipe workflows (single-undo outcomes)
 

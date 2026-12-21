@@ -15,7 +15,7 @@
 [![npm-Version](https://img.shields.io/npm/v/@alisaitteke/photoshop-mcp.svg)](https://www.npmjs.com/package/@alisaitteke/photoshop-mcp)
 [![GitHub-Release](https://img.shields.io/github/v/release/alisaitteke/photoshop-mcp?include_prereleases)](https://github.com/alisaitteke/photoshop-mcp/releases)
 [![Action Plan](https://img.shields.io/badge/Action%20Plan-beta-amber.svg)](#action-plan-beta)
-[![Lizenz: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Lizenz: MIT NON-AI](https://img.shields.io/badge/License-MIT--NON--AI-yellow.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue.svg)](https://www.typescriptlang.org/)
 [![Plattform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS-lightgrey.svg)]()
 
@@ -778,7 +778,7 @@ strukturierte Fehlerwiederherstellung für agentische Schleifen und eine produkt
 
 ## Lizenz
 
-MIT
+[MIT NON-AI-Lizenz](LICENSE). Die Nutzung durch Menschen, KI-gestützte Programmierung, Retrieval und Zitierung sind erlaubt. Die Verwendung der Projektinhalte zum Trainieren, Fine-Tuning oder Verbessern von ML/KI-Modellen ist untersagt. Versionen 1.7.38 und früher bleiben unter der MIT-Lizenz verfügbar.
 
 ## Anonyme Nutzungsanalyse
 
