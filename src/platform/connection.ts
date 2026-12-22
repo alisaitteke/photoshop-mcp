@@ -6,6 +6,12 @@ import { ScriptExecutor } from './script-executor.js';
 import { WindowsExecutor } from './windows-executor.js';
 import { MacOSExecutor } from './macos-executor.js';
 
+/** PHOTOSHOP_MCP_NO_LAUNCH=1/true/yes: fail tool calls instead of starting Photoshop (#89). */
+function noLaunchRequested(): boolean {
+  const value = process.env.PHOTOSHOP_MCP_NO_LAUNCH?.trim().toLowerCase();
+  return value === '1' || value === 'true' || value === 'yes';
+}
+
 export interface PhotoshopInfo {
   version: string;
   path: string;
@@ -139,11 +145,11 @@ export class PhotoshopConnection {
       }
 
       const executor = this.getExecutor();
-      this.applyMacOSAppName();
+      this.applyMacOSTarget();
 
       const isRunning = await executor.isPhotoshopRunning();
       if (!isRunning) {
-        if (options?.launch === false) {
+        if (options?.launch === false || noLaunchRequested()) {
           throw new Error('Photoshop is not running');
         }
         this.logger.info('Photoshop not running, launching...');
@@ -169,25 +175,27 @@ export class PhotoshopConnection {
     }
 
     const executor = this.getExecutor();
-    this.applyMacOSAppName();
+    this.applyMacOSTarget();
     const isRunning = await executor.isPhotoshopRunning();
     if (!isRunning) {
+      if (noLaunchRequested()) {
+        throw new Error('Photoshop is not running');
+      }
       this.logger.info('Launching Photoshop...');
       await executor.launchPhotoshop(this.photoshopInfo.path);
     }
   }
 
   /**
-   * Point the macOS executor at the detected app bundle name. Must run after
+   * Point the macOS executor at the detected install. Must run after
    * getExecutor(): the executor is created lazily, and before this ordering fix
    * the first script of every session ran against the hard-coded default
-   * ("Adobe Photoshop 2025"), so on any other version pgrep reported Photoshop
-   * as not running, launchPhotoshop() stole focus for 5s, and osascript failed
-   * to compile `do javascript` (-2741) because the app name did not resolve.
+   * ("Adobe Photoshop 2025"). The bundle path is the AppleScript target; the
+   * name stays for logs and as a fallback when the path is not a bundle (#72).
    */
-  private applyMacOSAppName(): void {
-    if (this.macosExecutor && this.photoshopInfo?.appName) {
-      this.macosExecutor.setAppName(this.photoshopInfo.appName);
-    }
+  private applyMacOSTarget(): void {
+    if (!this.macosExecutor || !this.photoshopInfo) return;
+    if (this.photoshopInfo.appName) this.macosExecutor.setAppName(this.photoshopInfo.appName);
+    this.macosExecutor.setAppPath(this.photoshopInfo.path);
   }
 }

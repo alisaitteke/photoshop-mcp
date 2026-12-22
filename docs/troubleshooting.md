@@ -19,9 +19,19 @@ Common issues when connecting to or scripting Photoshop through the MCP server.
 
 ### "Failed to connect to Photoshop"
 
-1. Ensure Photoshop is running (the server will try to launch it if not)
-2. Check that scripting is enabled in Photoshop preferences
-3. On Windows, verify COM automation is not blocked by security settings
+The second line of the ping result says why:
+
+1. **Photoshop is not running** — open it and ping again. Ping never launches Photoshop.
+2. **Photoshop was not found** — set `PHOTOSHOP_PATH` (macOS: the `.app` bundle; Windows: `Photoshop.exe`).
+3. On Windows, verify COM automation is not blocked by security settings.
+
+### macOS: Apple-event errors
+
+| Envelope code | osascript code | What to do |
+|---|---|---|
+| `automation_permission_denied` | `-1743` | System Settings > Privacy & Security > Automation: allow the app running the MCP server to control Adobe Photoshop. |
+| `photoshop_unreachable` | `-600`, `-609`, `-10810`, `-10822`, `-10827` | Open Photoshop in the same user session. If the MCP server runs in a sandbox (agent sandbox, Seatbelt, container), allow Apple events or run it outside. |
+| `photoshop_app_not_resolved` | `-1728`, `-2741`, `-10814` | Set `PHOTOSHOP_PATH` to the full `.app` path and restart the MCP server. |
 
 ### "Script execution timeout"
 
@@ -32,6 +42,7 @@ Common issues when connecting to or scripting Photoshop through the MCP server.
 - Generative tools use 120s
 - MCP abort does **not** stop JSX already running in Photoshop. After a timeout, ping until it succeeds before firing more tools — immediately retrying `get_state` just waits another 30s on a busy app.
 - If the OS drive (Photoshop's default scratch disk) has under 10 GB free, the same timeout is `scratch_disk_full`. Free space and restart Photoshop. Ping keeps timing out while the scratch-disk dialog is up.
+- If **every** tool call times out — including cheap reads like `photoshop_get_state` with zero or one document open, always after the full 30s — the scripting path itself is not responding (see "Every tool call returns `extendscript_timeout`" below), not the script being slow.
 
 ```javascript
 photoshop_execute_script({
@@ -56,6 +67,33 @@ Photoshop's `app.fonts` list is the fonts installed for the current user. Copyin
 2. `photoshop_list_fonts`, then set the `postScriptName` from the install result.
 
 Fredoka Bold is the named instance `Fredoka-Bold` inside the variable font `Fredoka[wdth,wght].ttf` (SIL Open Font License). Google Fonts does not ship a separate Bold file for the current Fredoka release.
+
+### Every tool call returns `extendscript_timeout` (UXP bridge panel is loaded)
+
+**Symptom:** every script-executing tool, including `photoshop_ping`, fails after ~30s with `extendscript_timeout`, even though the **MCP Bridge** panel in Photoshop visibly says it is polling. Before 1.7.36 the debug log also said `Using ExtendScript for version … (UXP not available for external scripting)`.
+
+**Cause:** Two different channels are involved, and only one of them runs tool scripts:
+
+- **Tool scripts** (the 100+ document/layer/filter tools) always run through the platform scripting path — AppleScript on macOS, `cscript` + COM `DoJavaScript` on Windows. The UXP panel is not consulted for them: UXP plugins cannot execute arbitrary ExtendScript, so even a perfectly loaded bridge panel cannot carry these calls. On newer Photoshop builds this legacy scripting entry point can stop responding, and the call then blocks until the 30s budget expires.
+- **The UXP bridge panel** only carries bridge commands the plugin implements (Neural Filters via `photoshop_neural_filter`). Its polling status does not change which path tool scripts take.
+
+**Diagnosis:**
+
+1. Call `photoshop_get_capabilities` and check `uxp_bridge_reachable`. It is `true` only when the plugin has actually polled the bridge in the last few seconds (the panel polls every 400ms) — this verifies the panel ↔ server channel independently of the scripting path.
+2. Set `LOG_LEVEL=0`. The factory now logs one of:
+   - `UXP bridge plugin detected and polling — neural filters available, but tool scripts still require ExtendScript` (bridge fine; timeouts mean the scripting path is the problem)
+   - `UXP plugin not polling the bridge` (panel not loaded/connected — neural filters will not work either)
+3. To probe the bridge channel end-to-end, force the UXP path with `PHOTOSHOP_MCP_API=uxp`: any script tool then fails immediately with a message stating whether the plugin is connected, instead of hanging for 30s. (`PHOTOSHOP_MCP_API=extendscript` forces the other path; unset/auto is the default.)
+
+```json
+{
+  "env": {
+    "PHOTOSHOP_MCP_API": "uxp"
+  }
+}
+```
+
+**Fix:** if `uxp_bridge_reachable` is `true` but tool scripts still time out, the platform scripting path is blocked on that Photoshop build — check "Failed to connect to Photoshop" above (COM/security settings on Windows), and that no modal dialog is holding Photoshop. The bridge panel cannot substitute for the scripting path.
 
 ### `photoshop_execute_script` returns `Result: undefined`
 
