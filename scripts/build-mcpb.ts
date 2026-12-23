@@ -4,6 +4,7 @@
  * Output: release/photoshop-mcp-<version>.mcpb (zip archive with manifest.json + server/)
  * Run: npm run build:mcpb
  */
+import { validateManifest } from '@anthropic-ai/mcpb/node';
 import { execSync } from 'node:child_process';
 import {
   copyFileSync,
@@ -58,6 +59,10 @@ function main(): void {
   const manifest = JSON.parse(readFileSync(MANIFEST_SRC, 'utf8')) as Record<string, unknown>;
   manifest.version = pkg.version;
   writeFileSync(join(STAGING, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  // Claude Desktop rejects the whole bundle on any manifest schema error.
+  if (!validateManifest(join(STAGING, 'manifest.json'))) {
+    throw new Error('mcpb/manifest.json does not match the MCPB schema (see errors above).');
+  }
 
   cpSync(join(ROOT, 'dist'), join(SERVER_DIR, 'dist'), { recursive: true });
   cpSync(join(ROOT, 'web', 'dist'), join(SERVER_DIR, 'web', 'dist'), { recursive: true });
