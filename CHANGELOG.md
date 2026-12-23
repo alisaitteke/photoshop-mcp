@@ -5,6 +5,23 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.38] - 2026-11-10
+
+[v1.7.37...v1.7.38](https://github.com/alisaitteke/photoshop-mcp/compare/v1.7.37...v1.7.38)
+
+### Fixes
+
+- fix: safe toSource payload parsing and PHOTOSHOP_MCP_NO_LAUNCH option [(#102)](https://github.com/alisaitteke/photoshop-mcp/pull/102) (`5576986`)
+- fix(scripts): spawn npm through a shell on Windows in build-preview-app [(#69)](https://github.com/alisaitteke/photoshop-mcp/pull/69) (`ba36d8f`)
+
+### Documentation
+
+- docs: add code of conduct, security policy, and issue forms [(#39)](https://github.com/alisaitteke/photoshop-mcp/pull/39) (`4c614e5`)
+
+### Version bumps
+
+- 1.7.38 (`304dcfc`)
+
 ## [1.7.37] - 2026-10-15
 
 [v1.7.36...v1.7.37](https://github.com/alisaitteke/photoshop-mcp/compare/v1.7.36...v1.7.37)
@@ -837,16 +854,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 1.1.0 (`6e1c1f0`)
 - 1.0.0 (`17d8d91`)
 
-## [1.7.38] - 2026-11-10
+## [1.7.39] - 2026-12-23
 
-[v1.7.37...HEAD](https://github.com/alisaitteke/photoshop-mcp/compare/v1.7.37...HEAD) *(pending tag v1.7.38)*
+[v1.7.38...HEAD](https://github.com/alisaitteke/photoshop-mcp/compare/v1.7.38...HEAD) *(pending tag v1.7.39)*
 
 ### Fixes
 
-- fix: safe toSource payload parsing and PHOTOSHOP_MCP_NO_LAUNCH option [(#102)](https://github.com/alisaitteke/photoshop-mcp/pull/102) (`5576986`)
-- fix(scripts): spawn npm through a shell on Windows in build-preview-app [(#69)](https://github.com/alisaitteke/photoshop-mcp/pull/69) (`ba36d8f`)
+- fix(mcpb): drop enum from logLevel user_config [(#148)](https://github.com/alisaitteke/photoshop-mcp/pull/148) (`c839977`)
+- fix(generative): route generative fill through syntheticFill [(#108)](https://github.com/alisaitteke/photoshop-mcp/pull/108) [(#109)](https://github.com/alisaitteke/photoshop-mcp/pull/109) (`d68a74f`)
 
 ### Documentation
 
-- docs: add code of conduct, security policy, and issue forms [(#39)](https://github.com/alisaitteke/photoshop-mcp/pull/39) (`4c614e5`)
+- docs: add Nico IA video walkthrough to README [(#138)](https://github.com/alisaitteke/photoshop-mcp/pull/138) (`3cc63d0`)
 
