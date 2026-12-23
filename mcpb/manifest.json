@@ -44,16 +44,12 @@
   },
   "user_config": {
     "logLevel": {
-      "type": "string",
+      "type": "number",
       "title": "Log level",
       "description": "0=DEBUG, 1=INFO, 2=WARN, 3=ERROR",
-      "default": "1",
-      "enum": [
-        "0",
-        "1",
-        "2",
-        "3"
-      ]
+      "default": 1,
+      "min": 0,
+      "max": 3
     },
     "photoshopPath": {
       "type": "string",

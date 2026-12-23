@@ -86,7 +86,8 @@ function main(): void {
   rmSync(stableFile, { force: true });
 
   console.log(`Packing ${outFile}…`);
-  run(`zip -rq "${outFile}" manifest.json server`, STAGING);
+  // -D: no directory entries. `mcpb unpack` fails with EISDIR on them.
+  run(`zip -rqD "${outFile}" manifest.json server`, STAGING);
   copyFileSync(outFile, stableFile);
 
   rmSync(STAGING, { recursive: true, force: true });
