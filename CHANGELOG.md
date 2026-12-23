@@ -854,9 +854,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 1.1.0 (`6e1c1f0`)
 - 1.0.0 (`17d8d91`)
 
-## [1.7.39] - 2026-12-23
+## [1.7.40] - 2026-12-23
 
-[v1.7.38...HEAD](https://github.com/alisaitteke/photoshop-mcp/compare/v1.7.38...HEAD) *(pending tag v1.7.39)*
+[v1.7.38...HEAD](https://github.com/alisaitteke/photoshop-mcp/compare/v1.7.38...HEAD) *(pending tag v1.7.40)*
 
 ### Fixes
 
@@ -866,4 +866,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Documentation
 
 - docs: add Nico IA video walkthrough to README [(#138)](https://github.com/alisaitteke/photoshop-mcp/pull/138) (`3cc63d0`)
+
+### Version bumps
+
+- 1.7.39 (`04e5e3e`)
 
