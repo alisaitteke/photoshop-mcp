@@ -91,7 +91,8 @@ function main(): void {
   rmSync(stableFile, { force: true });
 
   console.log(`Packing ${outFile}…`);
-  run(`zip -rq "${outFile}" manifest.json server`, STAGING);
+  // -D: `mcpb unpack` fails on directory entries such as "server/".
+  run(`zip -rqD "${outFile}" manifest.json server`, STAGING);
   copyFileSync(outFile, stableFile);
 
   rmSync(STAGING, { recursive: true, force: true });
