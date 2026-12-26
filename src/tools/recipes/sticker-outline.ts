@@ -1,6 +1,6 @@
 import { ToolDefinition, ToolResult } from '../../core/tool-registry.js';
 import { PhotoshopConnection } from '../../platform/connection.js';
-import { clampInt, executeRecipe } from './_shared.js';
+import { clampInt, executeRecipe, heavyScriptTimeoutMs } from './_shared.js';
 
 const TOOL_NAME = 'photoshop_recipe_sticker_outline';
 
@@ -367,7 +367,7 @@ async function runStickerOutline(
     };
   `;
 
-  return executeRecipe(connection, 'Sticker Outline', body);
+  return executeRecipe(connection, 'Sticker Outline', body, heavyScriptTimeoutMs());
 }
 
 function parseStrokePosition(raw: unknown): StrokePosition {

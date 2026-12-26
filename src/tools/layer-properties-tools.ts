@@ -3,6 +3,7 @@ import { PhotoshopConnection } from '../platform/connection.js';
 import { PhotoshopAPIFactory } from '../api/photoshop-api.js';
 import { ExtendScriptSnippets } from '../api/extendscript.js';
 import { LAYER_BLEND_MODE_ENUM, resolveLayerBlendMode } from './blend-mode.js';
+import { heavyScriptTimeoutMs } from '../platform/script-timeout.js';
 
 export function createLayerPropertiesTools(connection: PhotoshopConnection): ToolDefinition[] {
   return [
@@ -404,7 +405,7 @@ async function mergeVisibleLayers(connection: PhotoshopConnection): Promise<Tool
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.mergeVisibleLayers();
-    await api.executeScript(script);
+    await api.executeScript(script, heavyScriptTimeoutMs());
 
     return {
       content: [
@@ -433,7 +434,7 @@ async function flattenImage(connection: PhotoshopConnection): Promise<ToolResult
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.flattenImage();
-    await api.executeScript(script);
+    await api.executeScript(script, heavyScriptTimeoutMs());
 
     return {
       content: [
@@ -462,7 +463,7 @@ async function rasterizeLayer(connection: PhotoshopConnection): Promise<ToolResu
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.rasterizeLayer();
-    const result = await api.executeScript(script);
+    const result = await api.executeScript(script, heavyScriptTimeoutMs());
 
     return {
       content: [

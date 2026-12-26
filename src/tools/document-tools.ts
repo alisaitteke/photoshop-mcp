@@ -9,6 +9,7 @@ import {
   parseSnippetResult,
   runSnippet,
 } from './atomic-shared.js';
+import { heavyScriptTimeoutMs } from '../platform/script-timeout.js';
 
 export function createDocumentTools(connection: PhotoshopConnection): ToolDefinition[] {
   return [
@@ -410,7 +411,7 @@ async function saveDocument(
       default:
         script = ExtendScriptSnippets.saveAsPSD(path);
     }
-    await api.executeScript(script);
+    await api.executeScript(script, heavyScriptTimeoutMs());
 
     return {
       content: [
@@ -444,7 +445,7 @@ async function closeDocument(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.closeDocument(save);
-    await api.executeScript(script);
+    await api.executeScript(script, heavyScriptTimeoutMs());
 
     return {
       content: [

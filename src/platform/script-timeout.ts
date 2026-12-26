@@ -16,6 +16,12 @@ export const MAX_SCRIPT_TIMEOUT_MS = 600_000;
  */
 export const BATCH_SCRIPT_TIMEOUT_MS = 600_000;
 
+/**
+ * Single-step work whose cost grows with pixel count: Select Subject, filters,
+ * saves, exports. 30s is too short for these on slow machines.
+ */
+export const HEAVY_SCRIPT_TIMEOUT_MS = 180_000;
+
 /** Extra time a task may sit in the serial queue before the caller gives up. */
 export const QUEUE_WAIT_ALLOWANCE_MS = 60_000;
 
@@ -45,6 +51,14 @@ export function resolveScriptTimeoutMs(timeoutMs?: number): number {
     }
   }
   return DEFAULT_SCRIPT_TIMEOUT_MS;
+}
+
+/**
+ * Budget for pixel-heavy tools. An explicit timeout beats the env default, so
+ * a user who raised `PHOTOSHOP_SCRIPT_TIMEOUT` above this must not get less.
+ */
+export function heavyScriptTimeoutMs(): number {
+  return Math.max(HEAVY_SCRIPT_TIMEOUT_MS, resolveScriptTimeoutMs());
 }
 
 export function isScriptTimeoutError(message: string): boolean {

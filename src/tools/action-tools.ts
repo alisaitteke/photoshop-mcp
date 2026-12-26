@@ -2,7 +2,7 @@ import { ToolDefinition, ToolResult } from '../core/tool-registry.js';
 import { PhotoshopConnection } from '../platform/connection.js';
 import { PhotoshopAPIFactory } from '../api/photoshop-api.js';
 import { ExtendScriptSnippets } from '../api/extendscript.js';
-import { resolveScriptTimeoutMs } from '../platform/script-timeout.js';
+import { BATCH_SCRIPT_TIMEOUT_MS, resolveScriptTimeoutMs } from '../platform/script-timeout.js';
 
 export function createActionTools(connection: PhotoshopConnection): ToolDefinition[] {
   return [
@@ -82,7 +82,7 @@ async function playAction(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.playAction(actionName, actionSetName);
-    await api.executeScript(script);
+    await api.executeScript(script, BATCH_SCRIPT_TIMEOUT_MS);
 
     return {
       content: [

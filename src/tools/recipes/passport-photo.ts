@@ -2,7 +2,7 @@ import { ToolDefinition, ToolResult } from '../../core/tool-registry.js';
 import { resolveExportPath } from '../../lib/export-paths.js';
 import { PhotoshopConnection } from '../../platform/connection.js';
 import { PhotoshopDetector } from '../../platform/detector.js';
-import { clampInt, executeRecipe, jsString, toolFailure } from './_shared.js';
+import { clampInt, executeRecipe, heavyScriptTimeoutMs, jsString, toolFailure } from './_shared.js';
 
 const TOOL_NAME = 'photoshop_recipe_passport_photo';
 
@@ -221,5 +221,5 @@ async function runPassportPhoto(
     }
   `;
 
-  return executeRecipe(connection, 'Passport Photo', body);
+  return executeRecipe(connection, 'Passport Photo', body, heavyScriptTimeoutMs());
 }

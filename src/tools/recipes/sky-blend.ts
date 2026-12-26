@@ -10,6 +10,7 @@ import {
   clampInt,
   executeRecipe,
   gradientMaskAxisPercents,
+  heavyScriptTimeoutMs,
   jsString,
   toolFailure,
 } from './_shared.js';
@@ -214,5 +215,5 @@ async function runSkyBlend(
     };
   `;
 
-  return executeRecipe(connection, 'Sky Blend', body);
+  return executeRecipe(connection, 'Sky Blend', body, heavyScriptTimeoutMs());
 }

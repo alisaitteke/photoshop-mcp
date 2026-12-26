@@ -1,6 +1,6 @@
 import { ToolDefinition, ToolResult } from '../../core/tool-registry.js';
 import { PhotoshopConnection } from '../../platform/connection.js';
-import { clampInt, executeRecipe } from './_shared.js';
+import { clampInt, executeRecipe, heavyScriptTimeoutMs } from './_shared.js';
 
 const TOOL_NAME = 'photoshop_recipe_remove_background';
 
@@ -307,5 +307,5 @@ async function runRemoveBackground(
     };
   `;
 
-  return executeRecipe(connection, 'Remove Background', body);
+  return executeRecipe(connection, 'Remove Background', body, heavyScriptTimeoutMs());
 }

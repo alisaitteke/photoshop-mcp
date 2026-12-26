@@ -8,13 +8,18 @@ import { resolvePhotoshopCapabilities } from '../platform/capabilities.js';
 import { PhotoshopConnection } from '../platform/connection.js';
 import { envelopeToToolResult, classifyError } from '../errors/envelope.js';
 import { parseExtendScriptPayload } from '../utils/extendscript-result.js';
+import { heavyScriptTimeoutMs } from '../platform/script-timeout.js';
 
 const PREVIEW_MAX_BYTES = 4 * 1024 * 1024;
 
-async function runScript(connection: PhotoshopConnection, script: string): Promise<unknown> {
+async function runScript(
+  connection: PhotoshopConnection,
+  script: string,
+  timeoutMs?: number
+): Promise<unknown> {
   const apiFactory = new PhotoshopAPIFactory(connection);
   const api = await apiFactory.createAPI();
-  return api.executeScript(script);
+  return api.executeScript(script, timeoutMs);
 }
 
 export function createStateTools(connection: PhotoshopConnection): ToolDefinition[] {
@@ -106,7 +111,11 @@ async function getPreview(
   try {
     const payload = parsePreviewScriptPayload(
       parseExtendScriptPayload(
-        await runScript(connection, ExtendScriptSnippets.exportPreview(maxDimension, quality))
+        await runScript(
+          connection,
+          ExtendScriptSnippets.exportPreview(maxDimension, quality),
+          heavyScriptTimeoutMs()
+        )
       )
     );
     if (!payload) {

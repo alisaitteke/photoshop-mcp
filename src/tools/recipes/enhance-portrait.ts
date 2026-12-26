@@ -2,7 +2,7 @@ import { ToolDefinition, ToolResult } from '../../core/tool-registry.js';
 import { resolvePhotoshopCapabilities } from '../../platform/capabilities.js';
 import { PhotoshopConnection } from '../../platform/connection.js';
 import { invokeNeuralFilter } from '../../platform/uxp-bridge-client.js';
-import { executeRecipe } from './_shared.js';
+import { executeRecipe, heavyScriptTimeoutMs } from './_shared.js';
 
 const TOOL_NAME = 'photoshop_recipe_enhance_portrait';
 
@@ -173,7 +173,7 @@ async function runEnhancePortrait(
     };
   `;
 
-  return executeRecipe(connection, 'Enhance Portrait', body);
+  return executeRecipe(connection, 'Enhance Portrait', body, heavyScriptTimeoutMs());
 }
 
 function parseIntensity(raw: unknown): Intensity {

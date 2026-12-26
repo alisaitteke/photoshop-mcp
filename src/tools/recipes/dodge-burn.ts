@@ -1,6 +1,6 @@
 import { ToolDefinition, ToolResult } from '../../core/tool-registry.js';
 import { PhotoshopConnection } from '../../platform/connection.js';
-import { executeRecipe } from './_shared.js';
+import { executeRecipe, heavyScriptTimeoutMs } from './_shared.js';
 
 const TOOL_NAME = 'photoshop_recipe_dodge_burn';
 
@@ -87,7 +87,7 @@ async function runDodgeBurn(
     };
   `;
 
-  return executeRecipe(connection, 'Dodge & Burn', body);
+  return executeRecipe(connection, 'Dodge & Burn', body, heavyScriptTimeoutMs());
 }
 
 function parseBlendMode(raw: unknown): BlendModeArg {

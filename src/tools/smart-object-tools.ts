@@ -9,6 +9,7 @@ import {
   parseSnippetResult,
   runSnippet,
 } from './atomic-shared.js';
+import { heavyScriptTimeoutMs } from '../platform/script-timeout.js';
 
 export function createSmartObjectTools(connection: PhotoshopConnection): ToolDefinition[] {
   return [
@@ -118,7 +119,7 @@ async function runSmartObjectSnippet(
   detailsKeys?: string[]
 ): Promise<ToolResult> {
   try {
-    const raw = await runSnippet(connection, script);
+    const raw = await runSnippet(connection, script, heavyScriptTimeoutMs());
     const parsed = parseSnippetResult(raw);
     if (!parsed) {
       return atomicFailureFromError(new Error(`Unparseable Smart Object result: ${String(raw)}`));

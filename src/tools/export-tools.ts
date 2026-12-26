@@ -7,6 +7,7 @@ import {
   parseSnippetResult,
   runSnippet,
 } from './atomic-shared.js';
+import { heavyScriptTimeoutMs } from '../platform/script-timeout.js';
 
 const EXPORT_FORMATS = ['PNG', 'JPEG', 'WEBP', 'AVIF'] as const;
 type ExportFormat = (typeof EXPORT_FORMATS)[number];
@@ -66,7 +67,8 @@ async function exportAs(
   try {
     const raw = await runSnippet(
       connection,
-      ExtendScriptSnippets.exportAs(filePath, format, quality, artboardId)
+      ExtendScriptSnippets.exportAs(filePath, format, quality, artboardId),
+      heavyScriptTimeoutMs()
     );
     const parsed = parseSnippetResult(raw);
     if (!parsed) {

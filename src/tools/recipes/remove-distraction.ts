@@ -6,7 +6,7 @@ import {
   parseGenerativeResult,
   runGenerativeSnippet,
 } from '../generative/_shared.js';
-import { clampInt, executeRecipe, toolFailure } from './_shared.js';
+import { clampInt, executeRecipe, heavyScriptTimeoutMs, toolFailure } from './_shared.js';
 
 const TOOL_NAME = 'photoshop_recipe_remove_distraction';
 
@@ -143,5 +143,5 @@ async function runRemoveDistraction(
     };
   `;
 
-  return executeRecipe(connection, 'Remove Distraction', body);
+  return executeRecipe(connection, 'Remove Distraction', body, heavyScriptTimeoutMs());
 }

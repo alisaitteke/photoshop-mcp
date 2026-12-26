@@ -39,6 +39,8 @@ The second line of the ping result says why:
 - Pass `timeout_ms` on `photoshop_execute_script` (max 600000)
 - Or set env `PHOTOSHOP_SCRIPT_TIMEOUT` (milliseconds) as the new default
 - Batch recipes (watermark, CSV cards, mockup replace, social variants, datasets, image stack, carousel split, artboard export) already use 600s
+- Pixel-heavy tools (remove background and other recipes, Select Subject, filters, open/place, save/export, crop/resize, preview) use 180s, or `PHOTOSHOP_SCRIPT_TIMEOUT` when that is higher
+- Recorded actions (`photoshop_play_action`) use 600s
 - Generative tools use 120s
 - MCP abort does **not** stop JSX already running in Photoshop. After a timeout, ping until it succeeds before firing more tools — immediately retrying `get_state` just waits another 30s on a busy app.
 - If the OS drive (Photoshop's default scratch disk) has under 10 GB free, the same timeout is `scratch_disk_full`. Free space and restart Photoshop. Ping keeps timing out while the scratch-disk dialog is up.
