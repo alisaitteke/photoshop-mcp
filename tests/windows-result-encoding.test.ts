@@ -44,21 +44,14 @@ describe('Windows cscript bridge encoding', () => {
     expect(script).toContain(`Environment("PROCESS")("${WINDOWS_RESULT_ENV}")`);
     expect(script).toContain('CreateTextFile(outFile, True, True)');
     expect(script).toContain('Err.Clear');
-    expect(script).toContain(
-      'Set jsxFile = CreateObject("Scripting.FileSystemObject").GetFile(jsxPath)'
-    );
-    expect(script).toContain('Replace(jsxFile.Path, "\\", "/")');
-    expect(script).toContain(
-      'DoJavaScript("$.evalFile(new File(""" & Replace(jsxFile.Path, "\\", "/") & """))")'
-    );
+    expect(script).toContain('jsxForJs = Replace(jsxPath, "\\", "/")');
+    expect(script).toContain('DoJavaScript("$.evalFile(new File(""" & jsxForJs & """))")');
     expect(script).not.toContain('WScript.Echo result');
   });
 
   it('passes an apostrophe-containing JSX path as a double-quoted ExtendScript File', () => {
     const script = buildWindowsBridgeScript();
 
-    expect(script).not.toContain('Replace(jsxPath');
-    expect(script).not.toContain('Replace(jsxForJs');
     expect(script).not.toContain("$.evalFile('");
 
     const jsxPath = "C:\\Users\\y'd'x\\AppData\\Local\\Temp\\photoshop-script-1.jsx";

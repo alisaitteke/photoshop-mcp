@@ -10,6 +10,16 @@ import { ScriptExecutor } from './script-executor.js';
 import { WindowsExecutor } from './windows-executor.js';
 import { MacOSExecutor } from './macos-executor.js';
 import { MAC_APP_NOT_RESOLVED_PATTERN } from './macos-app.js';
+import {
+  canonicalPath,
+  isProcessAlive,
+  listRunningPhotoshops,
+  readComRegistrations,
+  samePath,
+  selectComProgIds,
+} from './windows-com-target.js';
+import { WindowsDetector } from './windows-detector.js';
+import { setWindowsComProgIds } from './windows-script-bridge.js';
 
 /** PHOTOSHOP_MCP_NO_LAUNCH=1/true/yes: fail tool calls instead of starting Photoshop (#89). */
 function noLaunchRequested(): boolean {
@@ -33,6 +43,11 @@ function isInstallUnusable(error: unknown): boolean {
   return MAC_APP_NOT_RESOLVED_PATTERN.test(message) || /Failed to launch Photoshop/i.test(message);
 }
 
+function isComConnectFailure(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes('Failed to connect to Photoshop');
+}
+
 export class PhotoshopConnection {
   private logger: Logger;
   private detector: PhotoshopDetector;
@@ -42,6 +57,10 @@ export class PhotoshopConnection {
   private infoFromCache = false;
   private detectInFlight: Promise<PhotoshopInfo | null> | null = null;
   private macosExecutor?: MacOSExecutor;
+  /** Windows: the Photoshop process the COM target was chosen for. */
+  private windowsPid: number | null = null;
+  /** Windows: the install the current ProgIDs belong to. */
+  private windowsComPath: string | null = null;
   private onFreshDetect?: (ok: boolean) => void;
 
   constructor() {
@@ -188,6 +207,10 @@ export class PhotoshopConnection {
     try {
       return await this.runScript(script, timeout, options);
     } catch (error) {
+      if (isComConnectFailure(error)) {
+        this.windowsPid = null;
+        this.windowsComPath = null;
+      }
       // A cached install can go stale between spawns (uninstalled, moved or
       // upgraded). The script never ran, so detect once more and retry once.
       // Timeouts and script errors did run, or may still be running: never retry.
@@ -222,15 +245,17 @@ export class PhotoshopConnection {
     const executor = this.getExecutor();
     this.applyMacOSTarget();
 
+    const mayLaunch = options?.launch !== false && !noLaunchRequested();
     const isRunning = await executor.isPhotoshopRunning();
     if (!isRunning) {
-      if (options?.launch === false || noLaunchRequested()) {
+      if (!mayLaunch) {
         throw new Error('Photoshop is not running');
       }
       this.logger.info('Photoshop not running, launching...');
       await executor.launchPhotoshop(this.photoshopInfo.path);
     }
 
+    await this.applyWindowsTarget(mayLaunch);
     return executor.execute(script, timeout);
   }
 
@@ -267,5 +292,50 @@ export class PhotoshopConnection {
     if (!this.macosExecutor || !this.photoshopInfo) return;
     if (this.photoshopInfo.appName) this.macosExecutor.setAppName(this.photoshopInfo.appName);
     this.macosExecutor.setAppPath(this.photoshopInfo.path);
+  }
+
+  /**
+   * Point the COM bridge at the running Photoshop, or at the detected install
+   * when the running one cannot be read. With several versions installed the
+   * generic ProgID may start a different one. Probing spawns PowerShell, so the
+   * result is kept for as long as that Photoshop process lives.
+   */
+  private async applyWindowsTarget(mayLaunch: boolean): Promise<void> {
+    if (platform() !== 'win32' || !this.photoshopInfo) return;
+    if (this.windowsPid !== null && this.windowsComPath && isProcessAlive(this.windowsPid)) return;
+
+    const running = await Promise.all(
+      (await listRunningPhotoshops()).map(async ({ pid, path }) => ({
+        pid,
+        path: path && (await canonicalPath(path)),
+      }))
+    );
+    const detectedPath = await canonicalPath(this.photoshopInfo.path);
+    let target = running.find((process) => samePath(process.path, detectedPath));
+    if (!target && !process.env.PHOTOSHOP_PATH?.trim()) {
+      target = running.find((process) => process.path);
+      const info = target ? await new WindowsDetector().inspect(target.path) : null;
+      if (info) {
+        this.logger.info(`Using the running Photoshop at ${info.path}`);
+        this.photoshopInfo = info;
+        this.infoFromCache = false;
+        this.writeDetectCache(info);
+      }
+    }
+    if (!target && running.length > 0 && running.every((process) => process.path)) {
+      // Only another version runs, so COM would start the one in PHOTOSHOP_PATH.
+      if (!mayLaunch) throw new Error('Photoshop is not running');
+      this.windowsPid = null;
+    } else {
+      this.windowsPid = (target ?? running[0])?.pid ?? null;
+    }
+
+    const { version } = this.photoshopInfo;
+    const path = await canonicalPath(this.photoshopInfo.path);
+    if (this.windowsComPath && samePath(this.windowsComPath, path)) return;
+    const progIds = selectComProgIds(path, version, await readComRegistrations());
+    this.logger.debug(`COM ProgIDs for ${path}: ${progIds.join(', ')}`);
+    setWindowsComProgIds(progIds);
+    this.windowsComPath = path;
   }
 }

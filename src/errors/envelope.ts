@@ -198,6 +198,12 @@ const PHOTOSHOP_NOT_DETECTED_PATTERN =
 const PHOTOSHOP_NOT_DETECTED_HINT =
   'Start Photoshop, then call photoshop_ping. If Photoshop is installed in a non-standard location, set PHOTOSHOP_PATH to the Photoshop app (macOS: the .app bundle, Windows: Photoshop.exe), then restart the MCP server.';
 
+/** The Windows bridge could not get a Photoshop COM object, so the script never ran. */
+const WINDOWS_COM_CONNECT_PATTERN = /failed to connect to photoshop \(COM:/i;
+
+const WINDOWS_COM_CONNECT_HINT =
+  'Windows could not start or reach Photoshop through COM. Its registration may be missing or point at a removed install. Close Photoshop, run it once as Administrator so it registers again, close it, open it normally, then call photoshop_ping. If several versions are installed, set PHOTOSHOP_PATH to the Photoshop.exe to use and restart the MCP server.';
+
 export function classifyError(message: string): PhotoshopErrorEnvelope {
   if (SCRATCH_DISK_FULL_PATTERN.test(message)) {
     return scratchDiskFullEnvelope(message);
@@ -222,6 +228,15 @@ export function classifyError(message: string): PhotoshopErrorEnvelope {
       ok: false,
       code: 'photoshop_not_detected',
       message: `${message.trim()} ${PHOTOSHOP_NOT_DETECTED_HINT}`,
+      suggested_next_tool: 'photoshop_ping',
+    };
+  }
+
+  if (WINDOWS_COM_CONNECT_PATTERN.test(message)) {
+    return {
+      ok: false,
+      code: 'photoshop_unreachable',
+      message: `${message.trim()} ${WINDOWS_COM_CONNECT_HINT}`,
       suggested_next_tool: 'photoshop_ping',
     };
   }
