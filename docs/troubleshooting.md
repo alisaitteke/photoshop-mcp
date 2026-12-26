@@ -94,7 +94,7 @@ Fredoka Bold is the named instance `Fredoka-Bold` inside the variable font `Fred
 - Photoshop cannot be used while a script runs. It runs scripts on the same thread as its interface, and this server cannot change that. Clicks and shortcuts work again when the script ends. Batch recipes and generative tools take the longest, so start them when you do not need Photoshop.
 - To keep the agent off the document you are editing, have it pass `document_id`. Each call switches to that document and returns to yours when it ends, also after an error. The tab may flicker. Without `document_id`, tools edit the document in front.
 - A document that a tool opens, such as Smart Object contents, stays in front.
-- Neural Filters ignore `document_id` and run on the document in front.
+- Neural Filters keep the target document in front until the filter ends, then return to yours.
 - On macOS, tool calls leave Photoshop in the background. Set `PHOTOSHOP_ACTIVATE=1` to bring it to the front.
 
 ### Every tool call returns `extendscript_timeout` (UXP bridge panel is loaded)

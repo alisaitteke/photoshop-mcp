@@ -39,21 +39,8 @@ const DOCUMENT_ID_IGNORED_PROPERTY = {
     'Ignored. photoshop_create_document and photoshop_open_image do not target an existing tab. Omit this, or send null or 0.',
 } as const;
 
-/**
- * Runs through the UXP bridge, which always acts on the active document and
- * never sees document_id.
- */
-const ACTIVE_DOCUMENT_ONLY_TOOLS = new Set(['photoshop_neural_filter']);
-
-const DOCUMENT_ID_ACTIVE_ONLY_PROPERTY = {
-  type: ['number', 'null'],
-  description:
-    'Ignored. This tool runs on the active document. To use another one, call photoshop_set_active_document first, then send null here.',
-} as const;
-
 function documentIdPropertyFor(toolName: string) {
   if (DOCUMENT_ID_GUARD_EXCLUDES.has(toolName)) return DOCUMENT_ID_IGNORED_PROPERTY;
-  if (ACTIVE_DOCUMENT_ONLY_TOOLS.has(toolName)) return DOCUMENT_ID_ACTIVE_ONLY_PROPERTY;
   return DOCUMENT_ID_PROPERTY;
 }
 
