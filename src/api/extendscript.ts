@@ -1702,57 +1702,6 @@ export const ExtendScriptSnippets = {
   `,
 
   /**
-   * Get all layer names
-   */
-  getLayerNames: () => `
-    ${helperFunctions}
-    ${artboardHelpers}
-    ${getContextInfo}
-    
-    if (app.documents.length === 0) {
-      throw new Error('No active document');
-    }
-    var doc = app.activeDocument;
-    var layers = [];
-    function collectLayers(container) {
-      for (var i = 0; i < container.layers.length; i++) {
-        var layer = container.layers[i];
-        try {
-          var entry = {
-            name: layer.name,
-            kind: String(layer.kind),
-            visible: layer.visible,
-            opacity: layer.opacity,
-            blendMode: String(layer.blendMode),
-            is_artboard: false
-          };
-          try {
-            if (layer.typename === 'LayerSet') {
-              entry.is_artboard = __mcp_isArtboardId(layer.id);
-            }
-          } catch (eAb) {}
-          layers.push(entry);
-        } catch (e) {
-          var layerName = 'layer_' + layers.length;
-          try { layerName = layer.name; } catch (e2) {}
-          layers.push({ name: layerName, error: e.message || String(e) });
-        }
-        if (layer.typename === 'LayerSet') {
-          collectLayers(layer);
-        }
-      }
-    }
-    collectLayers(doc);
-    
-    var result = {
-      layerCount: layers.length,
-      layers: layers,
-      context: getContextInfo()
-    };
-    return result;
-  `,
-
-  /**
    * Select layer by name (recursive search including layer groups)
    */
   selectLayerByName: (name: string) => `

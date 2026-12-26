@@ -241,11 +241,31 @@ photoshop_fill_layer({
 ```
 
 #### `photoshop_get_layers`
-Get list of all layers in the active document.
+List layers in the active document in panel order, top first, with nested groups included. Reading does not change the active layer or visibility.
+
+**Parameters:**
+- `limit` (integer, optional): Most layers to return, 1-500 (default: 200)
+- `offset` (integer, optional): Matching layers to skip (default: 0)
+- `name_contains` (string, optional): Only layers whose name contains this text, ignoring case
+- `kind` (string, optional): `pixel`, `text`, `shape`, `smart_object`, `adjustment`, `fill`, `video`, `3d`, `group`, `artboard` or `background`. `group` leaves out artboards
+- `group_id` (integer, optional): Only layers inside this group or artboard, at any depth
+- `group_name` (string, optional): Same, by exact name. Returns `ambiguous_name` with the ids when several groups share it
+- `max_depth` (integer, optional): Levels to list. `1` is the top level, or the direct children when a group is given
+
+Filters combine. `layerCount` is the whole document and `total` is what the filters matched. When `has_more` is true, call again with `offset` set to `next_offset`.
+
+Each layer has `id`, `name`, `parent_id` (`null` at the top level), `depth`, `kind`, `visible`, `opacity`, `blendMode` and `is_artboard`. Nested layers add `parent_path`, groups add `child_count`, and `clipped`, `locked` and `is_background` appear only when true. Groups and artboards report `LayerSet` as `kind`. `visible` is the layer's own switch, so check the parents too.
 
 ```javascript
 // Example: List all layers
 photoshop_get_layers()
+
+// Example: Outline of a large document, then one group from it
+photoshop_get_layers({ max_depth: 1 })
+photoshop_get_layers({ group_id: 42 })
+
+// Example: Find text layers by name
+photoshop_get_layers({ kind: "text", name_contains: "price" })
 ```
 
 #### `photoshop_set_layer_opacity`
