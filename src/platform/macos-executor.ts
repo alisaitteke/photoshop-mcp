@@ -3,6 +3,7 @@ import { promisify } from 'util';
 import { writeFile, unlink } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { withActiveDocumentRestore } from '../core/document-target.js';
 import { Logger } from '../utils/logger.js';
 import { prefixExtendScriptBom } from '../utils/extendscript-file.js';
 import { parseExtendScriptPayload } from '../utils/extendscript-result.js';
@@ -84,6 +85,9 @@ export class MacOSExecutor implements ScriptExecutor {
 
   async execute(script: string, timeout?: number): Promise<unknown> {
     const timeoutMs = resolveScriptTimeoutMs(timeout);
+    // Wrapped here, not in the queue: a queued entry runs in the async context
+    // of whichever call drains the queue, so it would see that call's target.
+    const jsx = withActiveDocumentRestore(script);
     return new Promise((resolve, reject) => {
       // Two-phase timeout. While QUEUED: a generous wait timer (timeout +
       // queue allowance) rejects the caller AND marks the entry cancelled so
@@ -101,7 +105,7 @@ export class MacOSExecutor implements ScriptExecutor {
           }, timeoutMs);
 
           try {
-            const result = await this.executeScript(script, timeoutMs);
+            const result = await this.executeScript(jsx, timeoutMs);
             clearTimeout(execTimer);
             if (!timedOut) {
               resolve(result);

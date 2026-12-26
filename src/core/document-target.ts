@@ -27,7 +27,7 @@ export const DOCUMENT_ID_PROPERTY = {
   type: ['number', 'null'],
   description:
     'Photoshop document id from photoshop_get_state / photoshop_list_documents. ' +
-    'Send null or 0 to use the active document. A positive number activates that document before the tool runs. ' +
+    'Send null or 0 to use the active document. A positive number runs this one call on that document, then returns to the one that was active. ' +
     'When no document is open, a stale id does not block the call.',
 } as const;
 
@@ -36,6 +36,24 @@ const DOCUMENT_ID_IGNORED_PROPERTY = {
   description:
     'Ignored. photoshop_create_document and photoshop_open_image do not target an existing tab. Omit this, or send null or 0.',
 } as const;
+
+/**
+ * Runs through the UXP bridge, which always acts on the active document and
+ * never sees document_id.
+ */
+const ACTIVE_DOCUMENT_ONLY_TOOLS = new Set(['photoshop_neural_filter']);
+
+const DOCUMENT_ID_ACTIVE_ONLY_PROPERTY = {
+  type: ['number', 'null'],
+  description:
+    'Ignored. This tool runs on the active document. To use another one, call photoshop_set_active_document first, then send null here.',
+} as const;
+
+function documentIdPropertyFor(toolName: string) {
+  if (DOCUMENT_ID_GUARD_EXCLUDES.has(toolName)) return DOCUMENT_ID_IGNORED_PROPERTY;
+  if (ACTIVE_DOCUMENT_ONLY_TOOLS.has(toolName)) return DOCUMENT_ID_ACTIVE_ONLY_PROPERTY;
+  return DOCUMENT_ID_PROPERTY;
+}
 
 export function runWithDocumentId<T>(documentId: number | undefined, fn: () => T): T {
   return targetDocumentId.run(documentId, fn);
@@ -88,9 +106,7 @@ export function withOptionalDocumentId(tool: Tool): Tool {
       required,
       properties: {
         ...properties,
-        document_id: ignoresTarget
-          ? { ...DOCUMENT_ID_IGNORED_PROPERTY }
-          : { ...DOCUMENT_ID_PROPERTY },
+        document_id: { ...documentIdPropertyFor(tool.name) },
       },
     },
   };
@@ -116,4 +132,52 @@ export function documentGuardScript(documentId: number): string {
       }
     })();
   `;
+}
+
+/**
+ * Wrap a script so the document the user was working in is active again after
+ * a call pinned to another one, also when the script fails. Returns `script`
+ * unchanged when the current call has no target id. `script` must be a single
+ * expression, which is what PhotoshopAPI produces.
+ *
+ * A document the script opened and left open stays active on success: opening
+ * it is what those tools are for (e.g. photoshop_edit_smart_object_contents).
+ */
+export function withActiveDocumentRestore(script: string): string {
+  if (getTargetDocumentId() === undefined) return script;
+  return `
+(function() {
+  var __mcp_prevDocId = null;
+  var __mcp_openBefore = {};
+  try {
+    for (var i = 0; i < app.documents.length; i++) {
+      __mcp_openBefore[app.documents[i].id] = true;
+    }
+    __mcp_prevDocId = app.activeDocument.id;
+  } catch (e) {}
+
+  var __mcp_failed = true;
+  try {
+    var __mcp_output = ${script}
+    __mcp_failed = typeof __mcp_output === 'string' && __mcp_output.indexOf('ERROR:') === 0;
+    return __mcp_output;
+  } finally {
+    try {
+      var __mcp_activeId = app.activeDocument.id;
+      if (
+        __mcp_prevDocId !== null &&
+        __mcp_activeId !== __mcp_prevDocId &&
+        (__mcp_failed || __mcp_openBefore[__mcp_activeId])
+      ) {
+        for (var j = 0; j < app.documents.length; j++) {
+          if (app.documents[j].id === __mcp_prevDocId) {
+            app.activeDocument = app.documents[j];
+            break;
+          }
+        }
+      }
+    } catch (e2) {}
+  }
+})();
+  `.trim();
 }
