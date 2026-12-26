@@ -2,8 +2,18 @@ import { ToolDefinition, ToolResult } from '../core/tool-registry.js';
 import { PhotoshopConnection } from '../platform/connection.js';
 import { PhotoshopAPIFactory } from '../api/photoshop-api.js';
 import { ExtendScriptSnippets } from '../api/extendscript.js';
+import {
+  LAYER_KIND_FILTER_NAMES,
+  layerListingScript,
+  type LayerKindFilter,
+  type LayerListingOptions,
+} from '../api/layer-listing.js';
 import { atomicFailure, atomicFailureFromError, atomicSuccess, parseSnippetResult } from './atomic-shared.js';
+import type { PhotoshopErrorCode } from '../errors/envelope.js';
 import { emitTextStyleLiteral, hasTextStyle, parseTextStyleArgs } from './text-style-options.js';
+
+const DEFAULT_LAYER_LIMIT = 200;
+const MAX_LAYER_LIMIT = 500;
 
 export function createLayerTools(connection: PhotoshopConnection): ToolDefinition[] {
   return [
@@ -210,17 +220,59 @@ export function createLayerTools(connection: PhotoshopConnection): ToolDefinitio
       tool: {
         name: 'photoshop_get_layers',
         description:
-          'List all layers in the active document with kind, visibility, and opacity.\n\n' +
-          'Use when: choosing a layer to edit, debugging structure, or after organize_layers.\n' +
+          'List layers in the active document, nested groups included, in panel order (top first).\n\n' +
+          'Use when: choosing a layer to edit, searching a large PSD by name or kind, or reading one group.\n' +
           'Do NOT use when: only session summary is needed — use photoshop_get_state (lighter).\n\n' +
-          'Returns: layerCount, layers array (LayerSets include is_artboard), context.\n' +
+          `One call returns up to ${DEFAULT_LAYER_LIMIT} layers. When has_more is true, call again with offset = next_offset and the same filters. ` +
+          'On a large document, narrow first: max_depth 1 for the outline, then group_id, name_contains or kind.\n\n' +
+          'Returns: layerCount (whole document), total (after filters), returned, has_more, next_offset, layers, context. ' +
+          'Each layer has id, name, parent_id, depth, kind, visible, opacity, blendMode, is_artboard; nested layers add parent_path, groups add child_count. ' +
+          'clipped, locked and is_background appear only when true. visible is the layer\'s own switch, so a visible layer in a hidden group is still hidden.\n' +
           'Preconditions: active document. Side effects: none.',
         inputSchema: {
           type: 'object',
-          properties: {},
+          properties: {
+            limit: {
+              type: 'integer',
+              description: `Most layers to return in this call (default ${DEFAULT_LAYER_LIMIT}, max ${MAX_LAYER_LIMIT})`,
+              minimum: 1,
+              maximum: MAX_LAYER_LIMIT,
+              default: DEFAULT_LAYER_LIMIT,
+            },
+            offset: {
+              type: 'integer',
+              description: 'Matching layers to skip. Pass next_offset from the previous call (default 0)',
+              minimum: 0,
+              default: 0,
+            },
+            name_contains: {
+              type: 'string',
+              description: 'Only layers whose name contains this text, ignoring case',
+            },
+            kind: {
+              type: 'string',
+              enum: LAYER_KIND_FILTER_NAMES,
+              description: 'Only layers of this kind. group leaves out artboards',
+            },
+            group_id: {
+              type: 'integer',
+              description: 'Only layers inside the group or artboard with this layer id, at any depth',
+            },
+            group_name: {
+              type: 'string',
+              description:
+                'Same as group_id, by exact name (case-sensitive). Fails if several groups share the name',
+            },
+            max_depth: {
+              type: 'integer',
+              description:
+                'How many levels to list: 1 = top level only, or only direct children when a group is given',
+              minimum: 1,
+            },
+          },
         },
       },
-      handler: async () => getLayers(connection),
+      handler: async (args) => getLayers(connection, args),
     },
     {
       tool: {
@@ -461,19 +513,88 @@ async function fillGradient(
   }
 }
 
-async function getLayers(connection: PhotoshopConnection): Promise<ToolResult> {
+type ParsedLayerQuery = { ok: true; options: LayerListingOptions } | { ok: false; message: string };
+
+function parseLayerQuery(args: Record<string, unknown>): ParsedLayerQuery {
+  const errors: string[] = [];
+  // Some hosts send every declared property, with null or "" for the unused ones.
+  const given = (key: string) => (args[key] === null || args[key] === '' ? undefined : args[key]);
+  const integer = (key: string, min: number, max = Number.MAX_SAFE_INTEGER) => {
+    const value = given(key);
+    if (value === undefined) return undefined;
+    if (typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max) return value;
+    errors.push(
+      max === Number.MAX_SAFE_INTEGER
+        ? `${key} must be an integer of at least ${min}`
+        : `${key} must be an integer from ${min} to ${max}`
+    );
+    return undefined;
+  };
+  const text = (key: string) => {
+    const value = given(key);
+    if (value === undefined || typeof value === 'string') return value;
+    errors.push(`${key} must be a string`);
+    return undefined;
+  };
+
+  const kind = text('kind');
+  if (kind !== undefined && !(LAYER_KIND_FILTER_NAMES as string[]).includes(kind)) {
+    errors.push(`kind must be one of ${LAYER_KIND_FILTER_NAMES.join(', ')}`);
+  }
+  const options: LayerListingOptions = {
+    limit: integer('limit', 1, MAX_LAYER_LIMIT) ?? DEFAULT_LAYER_LIMIT,
+    offset: integer('offset', 0) ?? 0,
+    nameContains: text('name_contains'),
+    kind: kind as LayerKindFilter | undefined,
+    groupId: integer('group_id', 1),
+    groupName: text('group_name'),
+    maxDepth: integer('max_depth', 1),
+  };
+  if (options.groupId !== undefined && options.groupName !== undefined) {
+    errors.push('pass group_id or group_name, not both');
+  }
+  return errors.length > 0 ? { ok: false, message: errors.join('; ') } : { ok: true, options };
+}
+
+function layerPageHeading(page: Record<string, unknown>): string {
+  const { offset, returned, total } = page as Record<string, number>;
+  if (returned === 0 && offset > 0) return `No layers at offset ${offset}; ${total} match.`;
+  if (!page.has_more && offset === 0) return 'Layers:';
+  const range = `Layers ${offset + 1}-${offset + returned} of ${total}.`;
+  return page.has_more ? `${range} More remain: call again with offset ${page.next_offset}.` : range;
+}
+
+async function getLayers(
+  connection: PhotoshopConnection,
+  args: Record<string, unknown>
+): Promise<ToolResult> {
+  const query = parseLayerQuery(args ?? {});
+  if (!query.ok) {
+    return atomicFailure({ ok: false, code: 'invalid_arguments', message: query.message });
+  }
+
   try {
     const apiFactory = new PhotoshopAPIFactory(connection);
     const api = await apiFactory.createAPI();
 
-    const script = ExtendScriptSnippets.getLayerNames();
-    const result = await api.executeScript(script);
+    const page = parseSnippetResult(await api.executeScript(layerListingScript(query.options)));
+    if (!page) {
+      throw new Error('Photoshop returned an unreadable layer list');
+    }
+    if (page.ok === false) {
+      return atomicFailure({
+        ok: false,
+        code: page.code as PhotoshopErrorCode,
+        message: String(page.message),
+        suggested_next_tool: 'photoshop_get_layers',
+      });
+    }
 
     return {
       content: [
         {
           type: 'text' as const,
-          text: `Layers:\n${JSON.stringify(result, null, 2)}`,
+          text: `${layerPageHeading(page)}\n${JSON.stringify(page)}`,
         },
       ],
     };
