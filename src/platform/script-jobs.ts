@@ -95,7 +95,8 @@ async function listMetas(): Promise<ScriptJobMeta[]> {
 async function pruneJobs(): Promise<void> {
   const oldest = Date.now() - KEEP_JOBS_MS;
   const stale = (await listMetas()).filter(
-    (meta, index) => !openJobs.has(meta.id) && (index >= KEEP_JOBS_COUNT || meta.created_at < oldest)
+    (meta, index) =>
+      !openJobs.has(meta.id) && (index >= KEEP_JOBS_COUNT || meta.created_at < oldest)
   );
   await Promise.all(
     stale.map((meta) => rm(join(scriptJobsDir(), meta.id), { recursive: true, force: true }))
@@ -163,7 +164,9 @@ function parseResultFile(text: string): ScriptJobMeta['settled'] | null {
     : { ok: false, error: body };
 }
 
-function parseProgress(text: string): Omit<NonNullable<ScriptJobStatus['progress']>, 'updated_ms_ago'> | null {
+function parseProgress(
+  text: string
+): Omit<NonNullable<ScriptJobStatus['progress']>, 'updated_ms_ago'> | null {
   // The text after the last newline is a line Photoshop is still writing.
   const line = text.split(/\r?\n/).slice(0, -1).pop();
   if (line === undefined) return null;

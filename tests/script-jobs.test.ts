@@ -77,6 +77,7 @@ function connect(execute: (script: string, timeoutMs?: number) => Promise<unknow
   const connection = {
     ping: async () => true,
     getPhotoshopInfo: () => ({ version: '27.0.0', path: '/x', isRunning: true }),
+    ensureDetected: async () => ({ version: '27.0.0', path: '/x', isRunning: true }),
     getVersion: async () => '27.0.0',
     executeScript,
   } as unknown as PhotoshopConnection;

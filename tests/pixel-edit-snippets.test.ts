@@ -304,6 +304,7 @@ describe('tool results', () => {
   function connectionReturning(raw: string): PhotoshopConnection {
     return {
       getPhotoshopInfo: () => ({ version: '27.0.0' }),
+      ensureDetected: async () => ({ version: '27.0.0' }),
       executeScript: async () => raw,
     } as unknown as PhotoshopConnection;
   }

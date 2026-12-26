@@ -26,6 +26,7 @@ const connection = {
   ping: async () => true,
   getVersion: async () => '27.0.0',
   getPhotoshopInfo: () => ({ version: '27.0.0', path: '/x', isRunning: true }),
+  ensureDetected: async () => ({ version: '27.0.0', path: '/x', isRunning: true }),
   executeScript,
 } as unknown as PhotoshopConnection;
 

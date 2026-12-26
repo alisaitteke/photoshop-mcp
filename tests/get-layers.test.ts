@@ -58,6 +58,7 @@ async function getLayers(doc: FakeDocument | null, args: Record<string, unknown>
   let scripts = 0;
   const connection = {
     getPhotoshopInfo: () => ({ version: '2026', path: '/ps', isRunning: true }),
+    ensureDetected: async () => ({ version: '2026', path: '/ps', isRunning: true }),
     executeScript: async (wrapped: string) => {
       scripts++;
       // The production wrapper turns thrown errors into "ERROR:"; run its body directly.

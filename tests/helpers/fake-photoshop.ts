@@ -247,6 +247,7 @@ export class FakePhotoshop {
 
   readonly connection = {
     getPhotoshopInfo: () => ({ version: '27.0.0', path: '/fake' }),
+    ensureDetected: async () => ({ version: '27.0.0', path: '/fake' }),
     ping: async () => true,
     executeScript: async (script: string, timeoutMs?: number) => this.run(script, timeoutMs),
   } as unknown as PhotoshopConnection;

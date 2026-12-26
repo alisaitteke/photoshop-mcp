@@ -44,7 +44,9 @@ async function getScriptJob(args: Record<string, unknown>): Promise<ToolResult> 
   if (!id) {
     const jobs = await listScriptJobs(LIST_LIMIT);
     return atomicSuccess(
-      jobs.length === 0 ? 'No script jobs in the last 24 hours' : `${jobs.length} recent script jobs`,
+      jobs.length === 0
+        ? 'No script jobs in the last 24 hours'
+        : `${jobs.length} recent script jobs`,
       { jobs },
       jobs.length === 0 ? 'photoshop_execute_script' : 'photoshop_get_script_job'
     );
