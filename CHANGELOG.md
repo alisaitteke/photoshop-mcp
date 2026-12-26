@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When no Photoshop install is found, tools return `photoshop_not_detected` with a fix (start Photoshop, or set `PHOTOSHOP_PATH` and restart the MCP server) instead of `unknown`.
 - A cached install that was uninstalled, moved or upgraded no longer fails every call until the 24-hour detect cache expires. When the cached app cannot be resolved or launched, the server detects again and retries the call once.
 - Windows: a running Photoshop is found on any drive without `PHOTOSHOP_PATH`. Registry versions are compared as numbers and every listed install is tried, so a key left behind by an uninstalled version no longer blocks detection. Photoshop 2026 and later are found in Program Files.
+- Windows: when no Adobe registry key leads to Photoshop, detection also tries App Paths, the COM registrations and the Photoshop folders on every fixed drive. A release is preferred over Beta unless Beta is the one running.
+- Windows: scripts go to the running or detected Photoshop instead of whichever version owns the generic `Photoshop.Application` COM name. Installs that only register a versioned name such as `Photoshop.Application.200` connect too. A failed COM connection returns `photoshop_unreachable` with a fix.
+- Windows: scripts run when the temp path contains an apostrophe.
+- An unreadable Photoshop version no longer disables the generative tools, and Windows reads the version from `Photoshop.exe`. A year such as "2020" is mapped to its version number, so it no longer enables features that version lacks.
 - An invalid `PHOTOSHOP_PATH` is logged as a warning instead of being skipped silently.
 
 ## [1.7.38] - 2026-11-10
