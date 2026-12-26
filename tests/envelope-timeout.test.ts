@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { classifyError, refineTimeoutEnvelope } from '../src/errors/envelope.js';
-import { EXECUTE_SCRIPT_RETRY_TIMEOUT_MS } from '../src/platform/script-timeout.js';
 
 describe('classifyError timeouts and artboards', () => {
   it('classifies script timeouts as extendscript_timeout, not generative_timeout', () => {
@@ -56,12 +55,20 @@ describe('classifyError timeouts and artboards', () => {
     expect(refined.message).toMatch(/get_state/i);
   });
 
-  it('after execute_script timeout, suggests retrying once with a longer timeout_ms', () => {
+  it('never tells the agent to resend a script that may still be running', () => {
     const refined = refineTimeoutEnvelope(
       'photoshop_execute_script',
       classifyError('Script execution timeout')
     );
-    expect(refined.suggested_next_tool).toBe('photoshop_execute_script');
-    expect(refined.suggested_args).toEqual({ timeout_ms: EXECUTE_SCRIPT_RETRY_TIMEOUT_MS });
+    expect(refined.suggested_next_tool).toBe('photoshop_ping');
+    expect(refined.message).toMatch(/still be running/i);
+  });
+
+  it('says a tool dropped from the queue changed nothing', () => {
+    const refined = refineTimeoutEnvelope(
+      'photoshop_get_state',
+      classifyError('Script timed out after 90000ms waiting in the execution queue')
+    );
+    expect(refined.message).toMatch(/changed nothing/i);
   });
 });

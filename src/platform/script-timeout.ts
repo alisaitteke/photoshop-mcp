@@ -25,12 +25,6 @@ export const HEAVY_SCRIPT_TIMEOUT_MS = 180_000;
 /** Extra time a task may sit in the serial queue before the caller gives up. */
 export const QUEUE_WAIT_ALLOWANCE_MS = 60_000;
 
-/**
- * Suggested `timeout_ms` when `photoshop_execute_script` itself timed out.
- * MCP killing osascript/cscript does not abort JSX already running inside Photoshop.
- */
-export const EXECUTE_SCRIPT_RETRY_TIMEOUT_MS = 180_000;
-
 function clampTimeoutMs(ms: number): number {
   return Math.min(MAX_SCRIPT_TIMEOUT_MS, Math.max(MIN_SCRIPT_TIMEOUT_MS, Math.round(ms)));
 }

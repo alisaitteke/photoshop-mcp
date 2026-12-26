@@ -121,6 +121,7 @@ export const TOOL_ANNOTATIONS: Record<string, PhotoshopToolAnnotations> = {
 
   photoshop_play_action: harm(false),
   photoshop_execute_script: harm(false, true),
+  photoshop_get_script_job: read,
 
   photoshop_undo: harm(false),
   photoshop_redo: harm(false),

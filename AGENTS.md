@@ -15,7 +15,7 @@
 
 **Prerequisites:** Photoshop running on Windows or macOS, Node.js 18+. This is unofficial and not affiliated with Adobe.
 
-**Tool surface:** 128 MCP tools — 111 atomic `photoshop_*` + 17 recipe `photoshop_recipe_*`; 24 MCP prompt templates (`ps.*`).
+**Tool surface:** 129 MCP tools — 112 atomic `photoshop_*` + 17 recipe `photoshop_recipe_*`; 24 MCP prompt templates (`ps.*`).
 
 ## Architecture (agent view)
 
@@ -53,6 +53,7 @@ Follow the server `instructions` advertised on MCP `initialize` ([src/prompts/in
 | Vague user intent | MCP prompt `prompts/get` (e.g. `ps.remove_background`) then call linked recipe/tool |
 | Generative AI (Fill, Remove, Expand) | `photoshop_generative_*` — requires Adobe account + credits |
 | Neural Filters (skin smooth, colorize, …) | `photoshop_neural_filter` — requires UXP bridge loaded |
+| Script longer than about a minute | `photoshop_execute_script` with `background: true`, then `photoshop_get_script_job` |
 | Version / feature check | `photoshop_get_capabilities` |
 | Tracking, leading, paragraph box | `photoshop_set_text_style` (or those fields on `photoshop_create_text_layer`) |
 | Mixed fonts/colors in one text layer | `photoshop_set_text_ranges` |
@@ -99,6 +100,7 @@ Examples: [examples/cursor-config.json](examples/cursor-config.json), [examples/
 | Font not in the list | `font_not_found`. Photoshop only lists fonts installed for this user. `photoshop_install_font` copies a `.ttf`/`.otf`/`.ttc` the user already has into the current-user font folder and calls `app.refreshFonts()` so an open Photoshop sees it. Use the returned `postScriptName`. |
 | `generative_unavailable` / `version_unsupported` | Call `get_capabilities`; feature may need newer Photoshop or Adobe login |
 | Neural filter fails | **Add Plugin** → `uxp-plugin/manifest.json` → **Load** in UXP Developer Tools — see [docs/development.md](docs/development.md#uxp-bridge-plugin-neural-filters) |
+| Script timed out with a `job_id` | It may still be running, so do not resend it. Call `photoshop_get_script_job`, which works while Photoshop is busy. |
 | No active document | Ask user to open/create a document, then `get_state` |
 
 More: [docs/troubleshooting.md](docs/troubleshooting.md).
