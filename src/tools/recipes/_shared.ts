@@ -336,7 +336,7 @@ export function clampInt(value: unknown, min: number, max: number, fallback: num
 }
 
 export { jsString };
-export { BATCH_SCRIPT_TIMEOUT_MS } from '../../platform/script-timeout.js';
+export { BATCH_SCRIPT_TIMEOUT_MS, heavyScriptTimeoutMs } from '../../platform/script-timeout.js';
 
 export function gradientMaskAxisPercents(
   direction: GradientMaskDirection,

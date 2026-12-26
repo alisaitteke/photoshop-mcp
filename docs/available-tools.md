@@ -1,6 +1,6 @@
 # Available Tools
 
-**128 tools total** — 111 atomic `photoshop_*` tools plus 17 recipe `photoshop_recipe_*` workflows (single undo step each).
+**129 tools total** — 112 atomic `photoshop_*` tools plus 17 recipe `photoshop_recipe_*` workflows (single undo step each).
 
 Reference for all atomic `photoshop_*` MCP tools exposed by this server (parameters, examples, and return shapes).
 
@@ -1029,11 +1029,12 @@ Execute custom ExtendScript code (advanced).
 
 **Parameters:**
 - `code` (string, required): ExtendScript code
-- `timeout_ms` (number, optional): 1000–600000 (default 30000, or `PHOTOSHOP_SCRIPT_TIMEOUT`)
+- `timeout_ms` (number, optional): 1000–600000 (default 30000, or `PHOTOSHOP_SCRIPT_TIMEOUT`; 600000 with `background`)
+- `background` (boolean, optional): return a `job_id` at once instead of waiting for the result
 
 Your code runs inside a wrapping IIFE on the server side. Use an explicit `return` to pass data back — a bare trailing expression or assignment (e.g. `layer.name = "X"`) evaluates to `undefined`, so the tool result shows `"undefined"` even when the mutation succeeded.
 
-Long loops should pass `timeout_ms`. Batch recipes (`batch_watermark`, `csv_to_cards`, …) already use 600s.
+Long loops should pass `background: true` or `timeout_ms`. Call `mcpProgress(done, total, "message")` inside the script to report progress. Other tools wait until the job ends. A timeout returns the `job_id` too, because the script may still be running. Batch recipes (`batch_watermark`, `csv_to_cards`, …) already use 600s.
 
 ```javascript
 // Example: Rename the active layer and return confirmation
@@ -1049,6 +1050,19 @@ photoshop_execute_script({
 photoshop_execute_script({
   code: "return app.documents.length;"
 })
+```
+
+#### `photoshop_get_script_job`
+Check a `photoshop_execute_script` job. Reads files the script writes, so it answers while Photoshop is busy.
+
+**Parameters:**
+- `job_id` (string, optional): Id from `photoshop_execute_script` or its timeout error. Omit to list the 10 newest jobs
+- `wait_ms` (number, optional): 0–30000 (default 0). Wait up to this long for the job to end
+
+**Returns:** `{ ok, summary, details: { job_id, state, elapsed_ms, progress, result, error, note } }`. `state` is `queued`, `running`, `done` or `failed`. Jobs are kept for 24 hours.
+
+```javascript
+photoshop_get_script_job({ job_id: "3f9c0a1b2d4e", wait_ms: 20000 })
 ```
 
 ### Image Manipulation

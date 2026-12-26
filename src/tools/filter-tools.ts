@@ -10,6 +10,7 @@ import {
   visibleChangeWarning,
   withVisibleChangeWarning,
 } from './atomic-shared.js';
+import { heavyScriptTimeoutMs } from '../platform/script-timeout.js';
 
 const SMART_BLUR_MODES = ['NORMAL', 'EDGEONLY', 'OVERLAYEDGE'] as const;
 const SMART_BLUR_QUALITIES = ['LOW', 'MEDIUM', 'HIGH'] as const;
@@ -220,7 +221,7 @@ async function runFilterSnippet(
   detailsKeys: string[]
 ): Promise<ToolResult> {
   try {
-    const raw = await runSnippet(connection, script);
+    const raw = await runSnippet(connection, script, heavyScriptTimeoutMs());
     const parsed = parseSnippetResult(raw);
     if (!parsed) {
       return atomicFailureFromError(new Error(`Unparseable filter result: ${String(raw)}`));
@@ -283,7 +284,7 @@ async function applyGaussianBlur(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.applyGaussianBlur(radius);
-    const raw = await api.executeScript(script);
+    const raw = await api.executeScript(script, heavyScriptTimeoutMs());
 
     return {
       content: [
@@ -319,7 +320,7 @@ async function applySharpen(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.applyUnsharpMask(amount, radius, threshold);
-    const raw = await api.executeScript(script);
+    const raw = await api.executeScript(script, heavyScriptTimeoutMs());
 
     return {
       content: [
@@ -355,7 +356,7 @@ async function applyNoise(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.applyAddNoise(amount, distribution, monochromatic);
-    const raw = await api.executeScript(script);
+    const raw = await api.executeScript(script, heavyScriptTimeoutMs());
 
     return {
       content: [
@@ -390,7 +391,7 @@ async function applyMotionBlur(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.applyMotionBlur(angle, radius);
-    const raw = await api.executeScript(script);
+    const raw = await api.executeScript(script, heavyScriptTimeoutMs());
 
     return {
       content: [

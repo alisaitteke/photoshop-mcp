@@ -3,7 +3,7 @@ import { recordMcpToolCall } from '../analytics/mcp-session.js';
 import type { ToolHandler } from '../core/tool-registry.js';
 import { MAC_APP_NOT_RESOLVED_PATTERN } from '../platform/macos-app.js';
 import { readOsDriveFreeBytes } from '../platform/os-free-space.js';
-import { EXECUTE_SCRIPT_RETRY_TIMEOUT_MS } from '../platform/script-timeout.js';
+import { findRunningScriptJob, isNeverSent } from '../platform/script-jobs.js';
 
 export type PhotoshopErrorCode =
   | 'no_active_document'
@@ -264,24 +264,20 @@ const TIMEOUT_BUSY_HINT =
   'The MCP wait ended; Photoshop may still be running that script. Call photoshop_ping until it succeeds before more edits. ' +
   'If every tool call times out, including photoshop_ping, the scripting path itself is not responding (a modal dialog in Photoshop, or on Windows COM starting a different Photoshop version). The UXP bridge panel cannot carry tool scripts.';
 
+const NEVER_SENT_HINT =
+  'Earlier scripts kept Photoshop busy, so this one was dropped before it was sent and changed nothing. Call photoshop_ping until it succeeds, then call this tool again.';
+
 /**
  * Timeouts are classified without knowing which tool failed. Once the wrapper
- * has the tool name, point the agent at ping (Photoshop is often still busy)
- * or at a longer execute_script retry.
+ * has the tool name, point the agent at ping (Photoshop is often still busy).
+ * execute_script already names the job to follow, so that envelope is kept.
  */
 export function refineTimeoutEnvelope(
   toolName: string,
   envelope: PhotoshopErrorEnvelope
 ): PhotoshopErrorEnvelope {
   if (envelope.code !== 'extendscript_timeout') return envelope;
-  if (toolName === 'photoshop_execute_script') {
-    return {
-      ...envelope,
-      message: `${envelope.message} ${TIMEOUT_BUSY_HINT} Retry once with timeout_ms.`,
-      suggested_next_tool: 'photoshop_execute_script',
-      suggested_args: { timeout_ms: EXECUTE_SCRIPT_RETRY_TIMEOUT_MS },
-    };
-  }
+  if (envelope.suggested_args?.job_id) return envelope;
   if (toolName === 'photoshop_ping') {
     return {
       ...envelope,
@@ -291,7 +287,7 @@ export function refineTimeoutEnvelope(
   }
   return {
     ...envelope,
-    message: `${envelope.message} ${TIMEOUT_BUSY_HINT}`,
+    message: `${envelope.message} ${isNeverSent(envelope.message) ? NEVER_SENT_HINT : TIMEOUT_BUSY_HINT}`,
     suggested_next_tool: 'photoshop_ping',
   };
 }
@@ -366,9 +362,29 @@ function extractErrorCodeFromResult(result: CallToolResult): string {
   return 'unknown';
 }
 
+/** A timeout caused by a running script job should say which job to follow. */
+async function nameRunningScriptJob(result: CallToolResult): Promise<CallToolResult> {
+  const first = result.content[0];
+  if (first?.type !== 'text' || !first.text.includes('extendscript_timeout')) return result;
+  try {
+    const envelope = JSON.parse(first.text) as PhotoshopErrorEnvelope;
+    if (envelope.code !== 'extendscript_timeout' || envelope.suggested_args?.job_id) return result;
+    const job = await findRunningScriptJob();
+    if (!job) return result;
+    return envelopeToToolResult({
+      ...envelope,
+      message: `${envelope.message} Photoshop is running script job ${job.job_id}; follow it with photoshop_get_script_job, which works while Photoshop is busy.`,
+      suggested_next_tool: 'photoshop_get_script_job',
+      suggested_args: { job_id: job.job_id },
+    });
+  } catch {
+    return result;
+  }
+}
+
 async function finishToolError(toolName: string, result: CallToolResult): Promise<CallToolResult> {
   const diagnosed = await applyScratchDiskDiagnosis(result);
-  return refineTimeoutToolResult(toolName, diagnosed);
+  return nameRunningScriptJob(refineTimeoutToolResult(toolName, diagnosed));
 }
 
 /**

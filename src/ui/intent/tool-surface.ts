@@ -19,6 +19,7 @@ import { createLayerTransformTools } from '../../tools/layer-transform-tools.js'
 import { createMaskTools } from '../../tools/mask-tools.js';
 import { createNeuralTools } from '../../tools/neural-tools.js';
 import { createRecipeTools } from '../../tools/recipes/index.js';
+import { createScriptJobTools } from '../../tools/script-job-tools.js';
 import { createSelectionTools } from '../../tools/selection-tools.js';
 import { createSessionTools } from '../../tools/session-tools.js';
 import { createSmartObjectTools } from '../../tools/smart-object-tools.js';
@@ -61,6 +62,7 @@ export function listToolSurfaces(): ToolSurface[] {
     ...createSelectionTools(connection),
     ...createMaskTools(connection),
     ...createActionTools(connection),
+    ...createScriptJobTools(),
     ...createHistoryTools(connection),
     ...createLayerOrderingTools(connection),
     ...createStateTools(connection),

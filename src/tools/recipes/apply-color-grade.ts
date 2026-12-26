@@ -1,6 +1,6 @@
 import { ToolDefinition, ToolResult } from '../../core/tool-registry.js';
 import { PhotoshopConnection } from '../../platform/connection.js';
-import { executeRecipe } from './_shared.js';
+import { executeRecipe, heavyScriptTimeoutMs } from './_shared.js';
 
 const TOOL_NAME = 'photoshop_recipe_apply_color_grade';
 
@@ -108,7 +108,7 @@ async function runApplyColorGrade(
     };
   `;
 
-  return executeRecipe(connection, `Color Grade ${preset}`, body);
+  return executeRecipe(connection, `Color Grade ${preset}`, body, heavyScriptTimeoutMs());
 }
 
 function parsePreset(raw: unknown): Preset {

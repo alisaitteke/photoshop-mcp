@@ -12,6 +12,7 @@ import {
   visibleChangeWarning,
 } from './atomic-shared.js';
 import type { PhotoshopErrorCode } from '../errors/envelope.js';
+import { heavyScriptTimeoutMs } from '../platform/script-timeout.js';
 
 function mapSelectionSnippetFailure(parsed: Record<string, unknown>): ToolResult | null {
   if (parsed.ok !== false) return null;
@@ -810,7 +811,11 @@ async function selectSubject(
   }
 
   try {
-    const raw = await runSnippet(connection, ExtendScriptSnippets.selectSubject(sampleAllLayers));
+    const raw = await runSnippet(
+      connection,
+      ExtendScriptSnippets.selectSubject(sampleAllLayers),
+      heavyScriptTimeoutMs()
+    );
     const parsed = parseSnippetResult(raw);
     if (!parsed) {
       return atomicFailureFromError(new Error(`Snippet returned unparseable payload: ${String(raw)}`));
@@ -825,7 +830,11 @@ async function selectSubject(
 
 async function contentAwareFill(connection: PhotoshopConnection): Promise<ToolResult> {
   try {
-    const raw = await runSnippet(connection, ExtendScriptSnippets.contentAwareFill());
+    const raw = await runSnippet(
+      connection,
+      ExtendScriptSnippets.contentAwareFill(),
+      heavyScriptTimeoutMs()
+    );
     const parsed = parseSnippetResult(raw);
     if (!parsed) {
       return atomicFailureFromError(new Error(`Snippet returned unparseable payload: ${String(raw)}`));

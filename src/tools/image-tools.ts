@@ -2,6 +2,7 @@ import { ToolDefinition, ToolResult } from '../core/tool-registry.js';
 import { PhotoshopConnection } from '../platform/connection.js';
 import { PhotoshopAPIFactory } from '../api/photoshop-api.js';
 import { ExtendScriptSnippets } from '../api/extendscript.js';
+import { heavyScriptTimeoutMs } from '../platform/script-timeout.js';
 
 export function createImageTools(connection: PhotoshopConnection): ToolDefinition[] {
   return [
@@ -89,7 +90,7 @@ async function resizeImage(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.resizeImage(width, height);
-    await api.executeScript(script);
+    await api.executeScript(script, heavyScriptTimeoutMs());
 
     return {
       content: [
@@ -126,7 +127,7 @@ async function cropDocument(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.cropDocument(left, top, right, bottom);
-    const result = await api.executeScript(script);
+    const result = await api.executeScript(script, heavyScriptTimeoutMs());
 
     return {
       content: [

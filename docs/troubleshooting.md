@@ -51,9 +51,12 @@ Windows could not create the Photoshop COM object. The message lists the COM nam
 ### "Script execution timeout"
 
 - Default budget is 30 seconds (`extendscript_timeout`)
-- Pass `timeout_ms` on `photoshop_execute_script` (max 600000)
+- `photoshop_execute_script` timeouts carry a `job_id`. The script may still be running, so do not send it again; call `photoshop_get_script_job` with that id to get its progress and result
+- For long scripts pass `background: true`, or `timeout_ms` (max 600000)
 - Or set env `PHOTOSHOP_SCRIPT_TIMEOUT` (milliseconds) as the new default
 - Batch recipes (watermark, CSV cards, mockup replace, social variants, datasets, image stack, carousel split, artboard export) already use 600s
+- Pixel-heavy tools (remove background and other recipes, Select Subject, filters, open/place, save/export, crop/resize, preview) use 180s, or `PHOTOSHOP_SCRIPT_TIMEOUT` when that is higher
+- Recorded actions (`photoshop_play_action`) use 600s
 - Generative tools use 120s
 - MCP abort does **not** stop JSX already running in Photoshop. After a timeout, ping until it succeeds before firing more tools — immediately retrying `get_state` just waits another 30s on a busy app.
 - If the OS drive (Photoshop's default scratch disk) has under 10 GB free, the same timeout is `scratch_disk_full`. Free space and restart Photoshop. Ping keeps timing out while the scratch-disk dialog is up.
@@ -61,9 +64,12 @@ Windows could not create the Photoshop COM object. The message lists the COM nam
 
 ```javascript
 photoshop_execute_script({
-  code: "/* long loop */ return { ok: true };",
-  timeout_ms: 180000
+  code: "for (var i = 0; i < 200; i++) { /* work */ mcpProgress(i + 1, 200); } return { ok: true };",
+  background: true
 })
+// → { details: { job_id: "3f9c0a1b2d4e", state: "queued" } }
+
+photoshop_get_script_job({ job_id: "3f9c0a1b2d4e", wait_ms: 20000 })
 ```
 
 ### Scratch disk full

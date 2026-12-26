@@ -44,7 +44,7 @@ flowchart TB
 | ----- | -------------- | --------- |
 | **MCP core** | Tool/prompt registry, session, MCP protocol | `src/core/` |
 | **Platform** | Photoshop detection, script execution | `src/platform/` |
-| **Tools** | 111 atomic + 17 recipe (128 total) | `src/tools/` |
+| **Tools** | 112 atomic + 17 recipe (129 total) | `src/tools/` |
 | **Prompt layer** | Server instructions, 23 MCP prompt templates | `src/prompts/` |
 | **Errors** | Structured envelopes for agent self-correction | `src/errors/envelope.ts` |
 | **Standalone UI** | Hono API, multi-provider agent, chat persistence | `src/ui/`, `web/` |
@@ -56,7 +56,7 @@ flowchart TB
 
 `PhotoshopMCPServer` wires the official MCP SDK with:
 
-- **128 tools** registered via `ToolRegistry` (atomic operations + outcome-oriented recipes + generative/neural AI).
+- **129 tools** registered via `ToolRegistry` (atomic operations + outcome-oriented recipes + generative/neural AI).
 - **24 prompts** via `PromptRegistry` (`prompts/list`, `prompts/get`).
 - **Server instructions** on `initialize` — workflow contract for host LLMs (state-before-action, prefer recipes, error recovery). See [`src/prompts/instructions.ts`](../src/prompts/instructions.ts).
 - **Structured error wrapping** — every tool handler passes through `wrapToolHandler` so failures return JSON with `code` and `suggested_next_tool` for agentic repair loops.
@@ -117,6 +117,12 @@ Shipped in the same npm package (`photoshop-mcp-ui` bin). Stack:
 2. **Action Plan (beta)** — one planning LLM call produces an ordered tool list; direct execution with bounded repair (`src/ui/agent/action-plan.ts`). API key uses structured `Output.object`; CLI account submits the plan via a one-tool sidecar MCP (`submit_action_plan`). Fewer round-trips for multi-step prompts.
 
 The UI restricts the agent to **Photoshop MCP tools only** — no shell, filesystem, or web tools from the host.
+
+---
+
+## Script jobs
+
+Photoshop runs one script at a time and answers nothing else meanwhile, and killing `osascript`/`cscript` on a timeout does not stop the JSX. So every `photoshop_execute_script` call is a job ([`src/platform/script-jobs.ts`](../src/platform/script-jobs.ts)): the script writes its own start, progress and result to `<temp folder>/photoshop-mcp-jobs/<job_id>/`, and `photoshop_get_script_job` only reads those files. `background: true` uses the same serial queue but returns the `job_id` at once. A running script cannot be cancelled from outside. Job folders are removed after 24 hours.
 
 ---
 

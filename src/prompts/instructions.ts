@@ -94,10 +94,10 @@ Error recovery contract
     succeeds only when Photoshop finishes it. Retry ping until it succeeds,
     then call \`photoshop_get_state\`. Do not call \`photoshop_get_state\` or
     \`photoshop_get_layers\` while ping is still returning
-    \`extendscript_timeout\`. If the timed-out tool was
-    \`photoshop_execute_script\`, retry **once** with \`timeout_ms\` (e.g. 180000,
-    max 600000) or use a batch recipe (those already use 600s). Set env
-    \`PHOTOSHOP_SCRIPT_TIMEOUT\` to raise the default.
+    \`extendscript_timeout\`. If the envelope carries a \`job_id\`, do not send
+    the script again; read its outcome with \`photoshop_get_script_job\`, which
+    works while Photoshop is busy. For long scripts pass \`background: true\`
+    to \`photoshop_execute_script\` up front.
   - \`scratch_disk_full\` — Photoshop is out of scratch space. It may show
     "Could not initialize Photoshop because the scratch disks are full",
     "Could not complete your request because the scratch disks are full", or

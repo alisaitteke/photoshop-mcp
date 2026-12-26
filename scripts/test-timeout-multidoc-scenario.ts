@@ -164,11 +164,11 @@ async function main(): Promise<void> {
     if (timeoutJson.code !== 'extendscript_timeout') {
       fail('timeout code', JSON.stringify(timeoutJson));
     }
-    if (timeoutJson.suggested_next_tool !== 'photoshop_execute_script') {
+    if (timeoutJson.suggested_next_tool !== 'photoshop_get_script_job') {
       fail('timeout suggested_next_tool', String(timeoutJson.suggested_next_tool));
     }
     const suggestedArgs = timeoutJson.suggested_args as Json | undefined;
-    if (suggestedArgs?.timeout_ms !== 180000) {
+    if (typeof suggestedArgs?.job_id !== 'string') {
       fail('timeout suggested_args', JSON.stringify(suggestedArgs));
     }
     ok('execute_script timed out', `${timedOut.ms}ms code=${timeoutJson.code}`);
@@ -179,10 +179,10 @@ async function main(): Promise<void> {
       if (busyJson.code !== 'extendscript_timeout') {
         fail('busy get_state code', JSON.stringify(busyJson));
       }
-      if (busyJson.suggested_next_tool !== 'photoshop_ping') {
+      if (busyJson.suggested_next_tool !== 'photoshop_get_script_job') {
         fail('busy get_state next tool', String(busyJson.suggested_next_tool));
       }
-      ok('get_state while busy', `${busyState.ms}ms → ping (Photoshop still running JSX)`);
+      ok('get_state while busy', `${busyState.ms}ms → job status (Photoshop still running JSX)`);
     } else {
       ok('get_state while busy', `${busyState.ms}ms succeeded (sleep already finished)`);
     }
@@ -198,6 +198,11 @@ async function main(): Promise<void> {
       console.log(`  … ping attempt ${i + 1} still busy (${recover.ms}ms)`);
     }
     if (!pingOk) fail('ping recovery', 'still failing after 6 attempts');
+
+    const late = await call('photoshop_get_script_job', { job_id: suggestedArgs.job_id });
+    const lateDetails = parseJson(late.body).details as Json;
+    if (lateDetails.state !== 'done') fail('late script result', JSON.stringify(lateDetails));
+    ok('late script result', JSON.stringify(lateDetails.result));
 
     console.log('\n=== 5. Long script succeeds with timeout_ms ===');
     const longOk = await call('photoshop_execute_script', {
