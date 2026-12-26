@@ -4,18 +4,25 @@ Common issues when connecting to or scripting Photoshop through the MCP server.
 
 ← Back to [README](../README.md)
 
-### "Photoshop not found"
+### "Photoshop not found" (`photoshop_not_detected`)
 
-1. Make sure Photoshop is installed in the default location
-2. Or set `PHOTOSHOP_PATH` environment variable to custom installation path
+Every tool detects Photoshop on its first call, so no `photoshop_ping` is needed first. Detection never launches Photoshop. When no install is found, tools return `photoshop_not_detected`.
+
+1. Start Photoshop, then call `photoshop_ping`. On Windows a running Photoshop is found on any drive.
+2. Without `PHOTOSHOP_PATH`, the server looks in:
+   - macOS: Spotlight, then `/Applications/Adobe Photoshop <year>` from next year's release back to 2012.
+   - Windows: the running `Photoshop.exe`, then every Photoshop version in the registry (newest first, Beta last), App Paths and the COM registrations, then `Program Files\Adobe\Adobe Photoshop <year>` from next year's release back to 2012, then Photoshop folders in `Program Files`, `Adobe` and the root of every fixed drive.
+3. For any other location, set `PHOTOSHOP_PATH` to the app (macOS: the `.app` bundle; Windows: `Photoshop.exe`) and restart the MCP server. A `PHOTOSHOP_PATH` that does not point at Photoshop is logged as a warning, and detection falls back to the locations above.
 
 ```json
 {
   "env": {
-    "PHOTOSHOP_PATH": "C:\\Custom\\Path\\Adobe Photoshop 2025\\Photoshop.exe"
+    "PHOTOSHOP_PATH": "D:\\Apps\\Adobe Photoshop 2026\\Photoshop.exe"
   }
 }
 ```
+
+A successful detect is cached for 24 hours in `~/.photoshop-mcp/photoshop-detect-cache.json` (`PHOTOSHOP_PATH` bypasses the cache). If the cached app can no longer be resolved or launched, the server forgets it, detects again and retries the call once.
 
 ### "Failed to connect to Photoshop"
 
@@ -24,6 +31,14 @@ The second line of the ping result says why:
 1. **Photoshop is not running** — open it and ping again. Ping never launches Photoshop.
 2. **Photoshop was not found** — set `PHOTOSHOP_PATH` (macOS: the `.app` bundle; Windows: `Photoshop.exe`).
 3. On Windows, verify COM automation is not blocked by security settings.
+
+#### Windows: `photoshop_unreachable`
+
+Windows could not create the Photoshop COM object. The message lists the COM names that were tried.
+
+1. Close Photoshop, run it once as Administrator so it registers again, close it, then open it normally.
+2. Check it outside the MCP server in PowerShell: `New-Object -ComObject Photoshop.Application`. If that fails too, repair or reinstall Photoshop.
+3. With several versions installed, scripts go to the one that is running. To pin one, set `PHOTOSHOP_PATH` to its `Photoshop.exe`.
 
 ### macOS: Apple-event errors
 
