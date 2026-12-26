@@ -9,6 +9,7 @@ import {
   atomicSuccess,
   parseSnippetResult,
   runSnippet,
+  visibleChangeWarning,
 } from './atomic-shared.js';
 import type { PhotoshopErrorCode } from '../errors/envelope.js';
 
@@ -702,7 +703,12 @@ async function createLayerMask(connection: PhotoshopConnection): Promise<ToolRes
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.createLayerMask();
-    await api.executeScript(script);
+    const parsed = parseSnippetResult(await api.executeScript(script));
+    if (parsed?.maskCreated === false) {
+      throw new Error(
+        'Layer already has a mask, so nothing was created. Delete or apply it first, or edit it with photoshop_apply_gradient_mask.'
+      );
+    }
 
     return {
       content: [
@@ -825,7 +831,8 @@ async function contentAwareFill(connection: PhotoshopConnection): Promise<ToolRe
       return atomicFailureFromError(new Error(`Snippet returned unparseable payload: ${String(raw)}`));
     }
 
-    return atomicSuccess('Content-aware fill applied', parsed);
+    const warning = visibleChangeWarning(raw);
+    return atomicSuccess('Content-aware fill applied', warning ? { ...parsed, warning } : parsed);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (/selection_required/i.test(message)) {

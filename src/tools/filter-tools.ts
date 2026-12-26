@@ -7,6 +7,8 @@ import {
   atomicSuccess,
   parseSnippetResult,
   runSnippet,
+  visibleChangeWarning,
+  withVisibleChangeWarning,
 } from './atomic-shared.js';
 
 const SMART_BLUR_MODES = ['NORMAL', 'EDGEONLY', 'OVERLAYEDGE'] as const;
@@ -236,6 +238,8 @@ async function runFilterSnippet(
       if (parsed[key] !== undefined) details[key] = parsed[key];
     }
     if (parsed.context !== undefined) details.context = parsed.context;
+    const warning = visibleChangeWarning(raw);
+    if (warning) details.warning = warning;
     return atomicSuccess(successSummary, details);
   } catch (error) {
     return atomicFailureFromError(error);
@@ -279,13 +283,13 @@ async function applyGaussianBlur(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.applyGaussianBlur(radius);
-    await api.executeScript(script);
+    const raw = await api.executeScript(script);
 
     return {
       content: [
         {
           type: 'text' as const,
-          text: `Gaussian Blur applied with radius ${radius}px`,
+          text: withVisibleChangeWarning(`Gaussian Blur applied with radius ${radius}px`, raw),
         },
       ],
     };
@@ -315,13 +319,13 @@ async function applySharpen(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.applyUnsharpMask(amount, radius, threshold);
-    await api.executeScript(script);
+    const raw = await api.executeScript(script);
 
     return {
       content: [
         {
           type: 'text' as const,
-          text: `Unsharp Mask applied: amount ${amount}%, radius ${radius}px, threshold ${threshold}`,
+          text: withVisibleChangeWarning(`Unsharp Mask applied: amount ${amount}%, radius ${radius}px, threshold ${threshold}`, raw),
         },
       ],
     };
@@ -351,13 +355,13 @@ async function applyNoise(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.applyAddNoise(amount, distribution, monochromatic);
-    await api.executeScript(script);
+    const raw = await api.executeScript(script);
 
     return {
       content: [
         {
           type: 'text' as const,
-          text: `Add Noise applied: ${amount}% (${distribution}${monochromatic ? ', monochromatic' : ''})`,
+          text: withVisibleChangeWarning(`Add Noise applied: ${amount}% (${distribution}${monochromatic ? ', monochromatic' : ''})`, raw),
         },
       ],
     };
@@ -386,13 +390,13 @@ async function applyMotionBlur(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.applyMotionBlur(angle, radius);
-    await api.executeScript(script);
+    const raw = await api.executeScript(script);
 
     return {
       content: [
         {
           type: 'text' as const,
-          text: `Motion Blur applied: angle ${angle}°, radius ${radius}px`,
+          text: withVisibleChangeWarning(`Motion Blur applied: angle ${angle}°, radius ${radius}px`, raw),
         },
       ],
     };

@@ -64,3 +64,17 @@ export function atomicFailureFromError(
     message: overrides?.message ?? base.message,
   });
 }
+
+const NO_VISIBLE_CHANGE_WARNING =
+  'The visible pixels look unchanged. The layer may be covered or already look this way, ' +
+  'or Photoshop may have ignored the edit. Check with photoshop_get_preview before relying on it.';
+
+/** Warning for a pixel edit whose snippet reported `visible_change: false`. */
+export function visibleChangeWarning(raw: unknown): string | undefined {
+  return parseSnippetResult(raw)?.visible_change === false ? NO_VISIBLE_CHANGE_WARNING : undefined;
+}
+
+export function withVisibleChangeWarning(text: string, raw: unknown): string {
+  const warning = visibleChangeWarning(raw);
+  return warning ? `${text}\n${warning}` : text;
+}

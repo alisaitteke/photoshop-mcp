@@ -7,6 +7,7 @@ import {
   atomicSuccess,
   parseSnippetResult,
   runSnippet,
+  withVisibleChangeWarning,
 } from './atomic-shared.js';
 
 const CURVES_PRESETS: CurvesPreset[] = ['auto_tone', 'neutral'];
@@ -188,13 +189,13 @@ async function adjustBrightnessContrast(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.adjustBrightnessContrast(brightness, contrast);
-    await api.executeScript(script);
+    const raw = await api.executeScript(script);
 
     return {
       content: [
         {
           type: 'text' as const,
-          text: `Brightness/Contrast adjusted: brightness ${brightness}, contrast ${contrast}`,
+          text: withVisibleChangeWarning(`Brightness/Contrast adjusted: brightness ${brightness}, contrast ${contrast}`, raw),
         },
       ],
     };
@@ -224,13 +225,13 @@ async function adjustHueSaturation(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.adjustHueSaturation(hue, saturation, lightness);
-    await api.executeScript(script);
+    const raw = await api.executeScript(script);
 
     return {
       content: [
         {
           type: 'text' as const,
-          text: `Hue/Saturation adjusted: hue ${hue}, saturation ${saturation}, lightness ${lightness}`,
+          text: withVisibleChangeWarning(`Hue/Saturation adjusted: hue ${hue}, saturation ${saturation}, lightness ${lightness}`, raw),
         },
       ],
     };
@@ -253,13 +254,13 @@ async function autoLevels(connection: PhotoshopConnection): Promise<ToolResult> 
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.autoLevels();
-    await api.executeScript(script);
+    const raw = await api.executeScript(script);
 
     return {
       content: [
         {
           type: 'text' as const,
-          text: 'Auto Levels applied',
+          text: withVisibleChangeWarning('Auto Levels applied', raw),
         },
       ],
     };
@@ -307,13 +308,13 @@ async function autoContrast(connection: PhotoshopConnection): Promise<ToolResult
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.autoContrast();
-    await api.executeScript(script);
+    const raw = await api.executeScript(script);
 
     return {
       content: [
         {
           type: 'text' as const,
-          text: 'Auto Contrast applied',
+          text: withVisibleChangeWarning('Auto Contrast applied', raw),
         },
       ],
     };
@@ -336,13 +337,13 @@ async function desaturate(connection: PhotoshopConnection): Promise<ToolResult> 
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.desaturate();
-    await api.executeScript(script);
+    const raw = await api.executeScript(script);
 
     return {
       content: [
         {
           type: 'text' as const,
-          text: 'Layer desaturated (converted to grayscale)',
+          text: withVisibleChangeWarning('Layer desaturated (converted to grayscale)', raw),
         },
       ],
     };
@@ -365,13 +366,13 @@ async function invert(connection: PhotoshopConnection): Promise<ToolResult> {
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.invert();
-    await api.executeScript(script);
+    const raw = await api.executeScript(script);
 
     return {
       content: [
         {
           type: 'text' as const,
-          text: 'Colors inverted',
+          text: withVisibleChangeWarning('Colors inverted', raw),
         },
       ],
     };
