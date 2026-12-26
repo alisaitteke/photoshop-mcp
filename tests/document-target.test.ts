@@ -59,6 +59,16 @@ describe('withOptionalDocumentId', () => {
     }
   });
 
+  it('tells callers to activate the document before a neural filter', () => {
+    const next = withOptionalDocumentId(fakeTool('photoshop_neural_filter'));
+    const schema = next.inputSchema as {
+      properties: Record<string, { description: string }>;
+      required?: string[];
+    };
+    expect(schema.properties.document_id.description).toMatch(/photoshop_set_active_document/);
+    expect(schema.required).toEqual(['document_id']);
+  });
+
   it('does not overwrite an existing document_id property', () => {
     const next = withOptionalDocumentId(
       fakeTool('photoshop_export_layers', {

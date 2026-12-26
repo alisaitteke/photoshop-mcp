@@ -3,6 +3,7 @@ import { promisify } from 'util';
 import { writeFile, unlink } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { withActiveDocumentRestore } from '../core/document-target.js';
 import { prefixExtendScriptBom } from '../utils/extendscript-file.js';
 import { parseExtendScriptPayload } from '../utils/extendscript-result.js';
 import { Logger } from '../utils/logger.js';
@@ -50,6 +51,9 @@ export class WindowsExecutor implements ScriptExecutor {
 
   async execute(script: string, timeout?: number): Promise<unknown> {
     const timeoutMs = resolveScriptTimeoutMs(timeout);
+    // Wrapped here, not in the queue: a queued entry runs in the async context
+    // of whichever call drains the queue, so it would see that call's target.
+    const jsx = withActiveDocumentRestore(script);
     return new Promise((resolve, reject) => {
       // Two-phase timeout, matching macOS: queue wait does not eat run time,
       // and a cancelled queued task must never execute.
@@ -65,7 +69,7 @@ export class WindowsExecutor implements ScriptExecutor {
           }, timeoutMs);
 
           try {
-            const result = await this.executeScript(script, timeoutMs);
+            const result = await this.executeScript(jsx, timeoutMs);
             clearTimeout(execTimer);
             if (!timedOut) {
               resolve(result);
@@ -133,6 +137,9 @@ export class WindowsExecutor implements ScriptExecutor {
         const { stderr } = await execAsync(`cscript //nologo "${vbsPath}"`, {
           timeout: timeout + KILL_GRACE_MS,
           killSignal: 'SIGKILL',
+          // An MCP host without a console (a GUI app) makes Windows open a new
+          // console window for every child, which takes focus from the user.
+          windowsHide: true,
           env: {
             ...process.env,
             [WINDOWS_JSX_ENV]: tempScriptPath,
@@ -178,7 +185,9 @@ export class WindowsExecutor implements ScriptExecutor {
 
   async isPhotoshopRunning(): Promise<boolean> {
     try {
-      const { stdout } = await execAsync('tasklist /FI "IMAGENAME eq Photoshop.exe"');
+      const { stdout } = await execAsync('tasklist /FI "IMAGENAME eq Photoshop.exe"', {
+        windowsHide: true,
+      });
       return stdout.toLowerCase().includes('photoshop.exe');
     } catch {
       return false;
