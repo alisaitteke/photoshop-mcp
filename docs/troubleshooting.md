@@ -54,7 +54,7 @@ Windows could not create the Photoshop COM object. The message lists the COM nam
 - `photoshop_execute_script` timeouts carry a `job_id`. The script may still be running, so do not send it again; call `photoshop_get_script_job` with that id to get its progress and result
 - For long scripts pass `background: true`, or `timeout_ms` (max 600000)
 - Or set env `PHOTOSHOP_SCRIPT_TIMEOUT` (milliseconds) as the new default
-- Batch recipes (watermark, CSV cards, mockup replace, social variants, datasets, image stack, carousel split, artboard export) already use 600s
+- Batch recipes (watermark, CSV cards, mockup replace, social variants, datasets, image stack, carousel split, artboard export, `photoshop_batch_process_images`, `photoshop_export_layers`) already use 600s
 - Pixel-heavy tools (remove background and other recipes, Select Subject, filters, open/place, save/export, crop/resize, preview) use 180s, or `PHOTOSHOP_SCRIPT_TIMEOUT` when that is higher
 - Recorded actions (`photoshop_play_action`) use 600s
 - Generative tools use 120s

@@ -160,6 +160,10 @@ export const TOOL_ANNOTATIONS: Record<string, PhotoshopToolAnnotations> = {
   photoshop_set_active_artboard: edit(true),
   photoshop_export_artboards: edit(false),
 
+  photoshop_batch_process_images: edit(true),
+  photoshop_export_layers: edit(true),
+  photoshop_batch_edit_layers: edit(false),
+
   photoshop_recipe_remove_background: edit(false),
   photoshop_recipe_enhance_portrait: edit(false),
   photoshop_recipe_prepare_for_web: edit(false),

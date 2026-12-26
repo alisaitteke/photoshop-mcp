@@ -15,7 +15,7 @@
 
 **Prerequisites:** Photoshop running on Windows or macOS, Node.js 18+. This is unofficial and not affiliated with Adobe.
 
-**Tool surface:** 129 MCP tools — 112 atomic `photoshop_*` + 17 recipe `photoshop_recipe_*`; 24 MCP prompt templates (`ps.*`).
+**Tool surface:** 132 MCP tools — 115 atomic `photoshop_*` + 17 recipe `photoshop_recipe_*`; 24 MCP prompt templates (`ps.*`).
 
 ## Architecture (agent view)
 
@@ -50,6 +50,8 @@ Follow the server `instructions` advertised on MCP `initialize` ([src/prompts/in
 | ---- | --- |
 | Multi-step outcome (remove BG, export for web, portrait enhance) | `photoshop_recipe_*` |
 | Single precise edit | atomic `photoshop_*` |
+| Same steps on many image files | `photoshop_batch_process_images` |
+| Many layers: export as PNG, rename, retext | `photoshop_export_layers`, `photoshop_batch_edit_layers` |
 | Vague user intent | MCP prompt `prompts/get` (e.g. `ps.remove_background`) then call linked recipe/tool |
 | Generative AI (Fill, Remove, Expand) | `photoshop_generative_*` — requires Adobe account + credits |
 | Neural Filters (skin smooth, colorize, …) | `photoshop_neural_filter` — requires UXP bridge loaded |

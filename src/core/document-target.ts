@@ -13,6 +13,7 @@ export const DOCUMENT_ID_SCHEMA_EXCLUDES = new Set([
   'photoshop_set_active_document',
   'photoshop_submit_feedback',
   'photoshop_get_script_job',
+  'photoshop_batch_process_images',
 ]);
 
 /**
