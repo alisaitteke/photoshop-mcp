@@ -53,6 +53,11 @@ describe('Photoshop detect cache', () => {
     });
   });
 
+  it('ignores a cached install whose version was never resolved', () => {
+    writePhotoshopDetectCache({ version: 'Unknown', path: appPath }, 1_000);
+    expect(readPhotoshopDetectCache(2_000)).toBeNull();
+  });
+
   it('expires after the TTL', () => {
     writePhotoshopDetectCache({ version: '27.9.1', path: appPath }, 1_000);
     expect(readPhotoshopDetectCache(1_000 + PHOTOSHOP_DETECT_CACHE_TTL_MS + 1)).toBeNull();

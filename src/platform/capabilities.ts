@@ -1,4 +1,3 @@
-import { PhotoshopDetector } from './detector.js';
 import { isUxpBridgeReachable } from './uxp-bridge-client.js';
 
 export interface ParsedPhotoshopVersion {
@@ -10,6 +9,8 @@ export interface ParsedPhotoshopVersion {
 
 export interface PhotoshopCapabilities {
   version: string;
+  /** False when the version could not be read; features are then left enabled. */
+  version_known: boolean;
   features: {
     select_subject_v2: boolean;
     generative_fill: boolean;
@@ -24,7 +25,17 @@ export interface PhotoshopCapabilities {
   };
 }
 
+/** Photoshop 2026 is version 27, 2025 is 26, and so on. */
+const RELEASE_YEAR_OFFSET = 1999;
+
 export function parsePhotoshopVersion(version: string): ParsedPhotoshopVersion {
+  // Before the numeric branch, which would read "2020" as major 2020.
+  const yearMatch = version.match(/(?<![\d.])20\d{2}(?!\d)/);
+  if (yearMatch) {
+    const year = parseInt(yearMatch[0], 10);
+    return { major: year - RELEASE_YEAR_OFFSET, minor: 0, year, raw: version };
+  }
+
   const numeric = version.match(/(\d+)\.?(\d*)/);
   if (numeric) {
     return {
@@ -34,48 +45,37 @@ export function parsePhotoshopVersion(version: string): ParsedPhotoshopVersion {
     };
   }
 
-  const yearMatch = version.match(/20(\d{2})/);
-  if (yearMatch) {
-    const year = parseInt(`20${yearMatch[1]}`, 10);
-    return {
-      major: year - 1990,
-      minor: 0,
-      year,
-      raw: version,
-    };
-  }
-
   return { major: 0, minor: 0, raw: version };
 }
 
+/**
+ * Version-derived feature flags. An unknown version enables them all: the
+ * scripts report a missing feature themselves, while a wrong "unsupported"
+ * would block a Photoshop that has it.
+ */
 export function getPhotoshopCapabilities(version: string): PhotoshopCapabilities {
-  const parsed = parsePhotoshopVersion(version);
-  const detector = new PhotoshopDetector();
+  const { major, minor, year } = parsePhotoshopVersion(version);
+  const versionKnown = major > 0;
+  const since = (required: number) => !versionKnown || major >= required;
 
-  const major = parsed.major;
-  const year = parsed.year ?? (major >= 13 ? 1990 + major : undefined);
-
-  const selectSubjectV2 = major >= 23 || (year !== undefined && year >= 2020);
-  const generativeFill = major >= 25 || (year !== undefined && year >= 2024);
-  const generativeRemove = generativeFill;
-  const generativeExpand = generativeFill;
-  const generativeUpscale = major >= 27 || (year !== undefined && year >= 2025);
-  const skyReplacementNative = generativeFill;
-  const executeAsModal = generativeFill;
+  const generativeFill = since(25);
+  // UXP needs 23.5; a bare "2022" does not say which 23.x it is.
+  const uxpPluginApi = since(24) || (major === 23 && (year !== undefined || minor >= 5));
 
   return {
     version,
+    version_known: versionKnown,
     features: {
-      select_subject_v2: selectSubjectV2,
+      select_subject_v2: since(23),
       generative_fill: generativeFill,
-      generative_remove: generativeRemove,
-      generative_expand: generativeExpand,
-      generative_upscale: generativeUpscale,
-      sky_replacement_native: skyReplacementNative,
+      generative_remove: generativeFill,
+      generative_expand: generativeFill,
+      generative_upscale: since(27),
+      sky_replacement_native: generativeFill,
       neural_filters: false,
       uxp_bridge_reachable: false,
-      execute_as_modal_timeout: executeAsModal,
-      uxp_plugin_api: detector.supportsUXP(version),
+      execute_as_modal_timeout: generativeFill,
+      uxp_plugin_api: uxpPluginApi,
     },
   };
 }

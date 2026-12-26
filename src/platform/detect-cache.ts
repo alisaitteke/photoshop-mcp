@@ -36,6 +36,7 @@ export function readPhotoshopDetectCache(now = Date.now()): PhotoshopDetectCache
     }
     if (now - raw.detectedAt > PHOTOSHOP_DETECT_CACHE_TTL_MS) return null;
     if (!existsSync(raw.path)) return null;
+    if (raw.version === 'Unknown') return null;
     return {
       path: raw.path,
       version: raw.version,
