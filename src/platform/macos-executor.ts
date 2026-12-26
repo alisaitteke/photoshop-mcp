@@ -248,8 +248,9 @@ end tell`;
     return new Promise((resolve, reject) => {
       this.logger.info(`Launching Photoshop: ${photoshopPath}`);
 
-      // Use 'open' command on macOS to launch the app
-      const child = spawn('open', ['-a', photoshopPath], {
+      // Plain `open` brings the app to the front; -g leaves the user's app there.
+      const background = envTruthy('PHOTOSHOP_ACTIVATE') ? [] : ['-g'];
+      const child = spawn('open', [...background, '-a', photoshopPath], {
         detached: true,
         stdio: 'ignore',
       });

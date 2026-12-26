@@ -133,6 +133,9 @@ export class WindowsExecutor implements ScriptExecutor {
         const { stderr } = await execAsync(`cscript //nologo "${vbsPath}"`, {
           timeout: timeout + KILL_GRACE_MS,
           killSignal: 'SIGKILL',
+          // An MCP host without a console (a GUI app) makes Windows open a new
+          // console window for every child, which takes focus from the user.
+          windowsHide: true,
           env: {
             ...process.env,
             [WINDOWS_JSX_ENV]: tempScriptPath,
@@ -178,7 +181,9 @@ export class WindowsExecutor implements ScriptExecutor {
 
   async isPhotoshopRunning(): Promise<boolean> {
     try {
-      const { stdout } = await execAsync('tasklist /FI "IMAGENAME eq Photoshop.exe"');
+      const { stdout } = await execAsync('tasklist /FI "IMAGENAME eq Photoshop.exe"', {
+        windowsHide: true,
+      });
       return stdout.toLowerCase().includes('photoshop.exe');
     } catch {
       return false;
