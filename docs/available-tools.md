@@ -1,6 +1,6 @@
 # Available Tools
 
-**128 tools total** — 111 atomic `photoshop_*` tools plus 17 recipe `photoshop_recipe_*` workflows (single undo step each).
+**131 tools total** — 114 atomic `photoshop_*` tools plus 17 recipe `photoshop_recipe_*` workflows (single undo step each).
 
 Reference for all atomic `photoshop_*` MCP tools exposed by this server (parameters, examples, and return shapes).
 
@@ -1281,6 +1281,70 @@ photoshop_image_stack({
   files: ["/shots/a.jpg", "/shots/b.jpg", "/shots/c.jpg"],
   mode: "median"
 })
+```
+
+### Batch Operations
+
+Each tool returns `details.items` with a `status` per file or layer: `ok`, `unchanged`, `skipped`, `failed` or `not_attempted`. One failure does not stop the rest. All three use a 600s script timeout.
+
+#### `photoshop_batch_process_images`
+Remove the background, resize and export a folder or list of images. Source files are never modified.
+
+**Parameters:**
+- `input_dir` (string) or `files` (string[]): absolute paths; subfolders are not read
+- `output_dir` (string, required): created if missing; a relative path goes under `~/.photoshop-mcp/exports`
+- `remove_background` (boolean, optional): runs `photoshop_recipe_remove_background` on each image
+- `width_px`, `height_px` (number, optional): maximum size, aspect ratio kept
+- `allow_upscale` (boolean, optional): enlarge smaller images too (default: false)
+- `format` (string, optional): `png` (default) or `jpg`; `jpg` fills transparent areas with white
+- `quality` (number, optional): JPG quality 1-12 (default: 10)
+- `suffix` (string, optional): added to each file name
+- `overwrite` (boolean, optional): replace existing outputs (default: false, they are skipped)
+
+If the host times out on a long batch, the server keeps working. Calling again returns `batch_in_progress` until it finishes; after that, the same arguments process only the missing files.
+
+```javascript
+photoshop_batch_process_images({
+  input_dir: "/Users/username/Photos",
+  output_dir: "/Users/username/Photos/cutouts",
+  remove_background: true,
+  width_px: 2000,
+  height_px: 2000
+})
+```
+
+#### `photoshop_export_layers`
+Export layers or groups as transparent PNG files named after the layer. The document is not modified. Masks and effects of parent groups are not applied.
+
+**Parameters:**
+- `output_dir` (string, required): same rules as above
+- `include` (string, optional): `top_level` (default), `layers` or `groups`
+- `layer_names` (string[]), `layer_ids` (number[]), optional: export only these, hidden ones included
+- `include_hidden` (boolean, optional): default false
+- `trim` (boolean, optional): crop to the layer content (default: true)
+- `overwrite` (boolean, optional): default false
+
+```javascript
+photoshop_export_layers({ output_dir: "/tmp/icons", include: "groups" })
+```
+
+#### `photoshop_batch_edit_layers`
+Rename many layers and replace text in many text layers, as one undo step. Hidden layers stay hidden.
+
+**Parameters:**
+- `edits` (array): `{ layer_name | layer_id, new_name?, new_text? }`
+- or `find`, `replace` (string) and `find_in` (`text`, the default, or `names`): literal, case-sensitive
+
+New text takes the style of the first character. Use `photoshop_set_text_ranges` to restore mixed styles.
+
+```javascript
+photoshop_batch_edit_layers({
+  edits: [
+    { layer_name: "Layer 1", new_name: "Hero" },
+    { layer_name: "Title", new_text: "Winter sale" }
+  ]
+})
+photoshop_batch_edit_layers({ find: "2025", replace: "2026" })
 ```
 
 ### Modern Export

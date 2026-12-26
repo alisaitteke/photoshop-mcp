@@ -25,6 +25,9 @@ User intent glossary
 - layers.organize — "organize layers", "rename mess" → `photoshop_recipe_organize_layers`
 - carousel.split — "seamless carousel", "split panorama", "swipe post", "slayt" → `photoshop_recipe_split_carousel`
 - batch.watermark — "watermark these photos", "add logo to all", "toplu filigran" → `photoshop_recipe_batch_watermark`
+- batch.images — "remove the background from all these photos", "resize this folder", "convert these to PNG", "toplu arka plan sil" → `photoshop_batch_process_images`
+- layers.export — "export each layer", "save groups as PNG", "katmanları ayrı ayrı kaydet" → `photoshop_export_layers`
+- layers.batch_edit — "rename these layers", "translate all texts", "change 2025 to 2026 everywhere" → `photoshop_batch_edit_layers`
 - id.passport — "passport photo", "visa photo", "ID photo", "vesikalık", "biyometrik" → `photoshop_recipe_passport_photo`
 - batch.csv_cards — "csv to cards", "batch cards", "data-driven graphics", "mail merge for images", "name badges from spreadsheet", "sertifika bas" → `photoshop_recipe_csv_to_cards`; prompt `ps.csv_to_cards`
 - sticker.outline — "sticker", "white border", "white outline", "die-cut sticker", "double outline", "贴画", "白边描边", "一键白边", "kontur ekle", "beyaz çerçeve", "çift çizgi" → `photoshop_recipe_sticker_outline` (one call = white stroke + optional drop shadow; `outline_style: "die_cut"` = white border + thin dark outer line via two stroked copies. Do NOT chain `photoshop_apply_layer_style` twice — it overwrites the previous effect.) Remove the background first when the layer is not yet isolated.

@@ -65,6 +65,7 @@ const CATEGORY_BY_FILE: Record<string, { id: string; label: string }> = {
   'style-tools.ts': { id: 'styles', label: 'Layer styles' },
   'data-tools.ts': { id: 'data', label: 'Data-driven graphics' },
   'export-tools.ts': { id: 'export', label: 'Export' },
+  'batch-tools.ts': { id: 'batch', label: 'Batch' },
   'artboard-tools.ts': { id: 'document', label: 'Documents' },
 };
 

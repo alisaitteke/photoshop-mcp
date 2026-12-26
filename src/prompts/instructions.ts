@@ -63,6 +63,9 @@ Recipe tools over atomic chains
   photoshop-recipes skill on plugin installs. Without that skill, call
   prompts/list and the matching ps.* prompt.
 - Use atomic \`photoshop_*\` tools only for a single precise edit no recipe covers.
+- Same steps on several image files, background removal included:
+  \`photoshop_batch_process_images\` once, not one call per file. Several layers:
+  \`photoshop_batch_edit_layers\` or \`photoshop_export_layers\`.
 
 Units & conventions
 - All numeric coordinates, widths, heights and bounds are pixels. The server
