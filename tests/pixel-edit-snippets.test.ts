@@ -338,6 +338,19 @@ describe('tool results', () => {
     expect(JSON.parse(result.text).details.warning).toMatch(/look unchanged/);
   });
 
+  it.each([
+    [true, /from selection/],
+    [false, /reveals the whole layer/],
+  ])('says what the new mask came from (selection: %s)', async (fromSelection, expected) => {
+    const result = await call(
+      createSelectionTools(
+        connectionReturning(`({maskCreated:true, fromSelection:${fromSelection}})`)
+      ),
+      'photoshop_create_layer_mask'
+    );
+    expect(result.text).toMatch(expected);
+  });
+
   it('reports an existing mask instead of claiming a new one', async () => {
     const result = await call(
       createSelectionTools(connectionReturning("({maskCreated:false, message:'Layer already has a mask'})")),

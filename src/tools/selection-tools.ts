@@ -715,7 +715,10 @@ async function createLayerMask(connection: PhotoshopConnection): Promise<ToolRes
       content: [
         {
           type: 'text' as const,
-          text: 'Layer mask created from selection',
+          text:
+            parsed?.fromSelection === false
+              ? 'Layer mask created. Nothing was selected, so it reveals the whole layer.'
+              : 'Layer mask created from selection',
         },
       ],
     };
