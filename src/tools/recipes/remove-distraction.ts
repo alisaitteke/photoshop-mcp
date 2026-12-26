@@ -1,5 +1,5 @@
 import { ToolDefinition, ToolResult } from '../../core/tool-registry.js';
-import { ExtendScriptSnippets } from '../../api/extendscript.js';
+import { ExtendScriptSnippets, MCP_PIXEL_EDIT_HELPERS } from '../../api/extendscript.js';
 import { getPhotoshopCapabilities } from '../../platform/capabilities.js';
 import { PhotoshopConnection } from '../../platform/connection.js';
 import {
@@ -108,7 +108,9 @@ async function runRemoveDistraction(
   }
 
   const body = `
+    ${MCP_PIXEL_EDIT_HELPERS}
     var doc = app.activeDocument;
+    __mcp_targetLayerPixels();
     var hasSel = false;
     try { hasSel = doc.selection.bounds != null; } catch (e) { hasSel = false; }
     if (!hasSel) {
