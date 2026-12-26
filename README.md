@@ -54,6 +54,24 @@ nothing is sent to TypeSafe; with it, prompts also go to `api.typesafe.ai`.
 Routes, thresholds and the off switch:
 [`docs/standalone-ui.md`](docs/standalone-ui.md#jev-intent-routing-experimental-opt-in).
 
+## New: whole folders and many layers at once
+
+Point it at a folder and get cut-outs back. Originals stay as they are, and one
+broken file doesn't stop the rest.
+
+<img src="./images/feature-batch-cutout.jpg" alt="Four product images in a folder and the four transparent PNGs that photoshop_batch_process_images wrote" width="100%" />
+
+Rename layers or change text across a document. Each call is one undo step.
+
+<img src="./images/feature-batch-layers.png" alt="A poster and its layer list before and after: 2026 became 2027 in three text layers and seven layers got new names" width="100%" />
+
+Long scripts can run as a job you can check on, and layer lists come in pages, so
+large PSDs are quicker to read.
+
+<img src="./images/feature-long-jobs.png" alt="A background script reporting 13 of 40 steps while Photoshop is busy, and photoshop_get_layers timings for 1001 layers: 19.0 s before, 0.45 s now" width="100%" />
+
+<sub>Laid out from real tool results on macOS. The product images are 3D renders made for this page.</sub>
+
 ## What can it do?
 
 - ✂️ **Remove backgrounds** — subject isolated with a clean, editable mask
