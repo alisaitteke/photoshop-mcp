@@ -138,7 +138,7 @@ export class WindowsDetector {
       const entries: RegistryEntry[] = [];
       for (const regPath of registryPaths) {
         try {
-          const { stdout } = await execAsync(`reg query "${regPath}" /s`);
+          const { stdout } = await execAsync(`reg query "${regPath}" /s`, { windowsHide: true });
           entries.push(...this.parseRegistryOutput(stdout));
         } catch {
           // Continue to next registry path
@@ -156,7 +156,7 @@ export class WindowsDetector {
 
       // The Adobe key can lack ApplicationPath; the exe is registered elsewhere too.
       try {
-        const { stdout } = await execAsync(`reg query "${APP_PATHS_KEY}" /ve`);
+        const { stdout } = await execAsync(`reg query "${APP_PATHS_KEY}" /ve`, { windowsHide: true });
         const exePath = this.extractPathFromCLSID(stdout);
         const info = exePath ? await this.inspect(exePath) : null;
         if (info) return info;
@@ -181,7 +181,7 @@ export class WindowsDetector {
 
       for (const clsidPath of clsidPaths) {
         try {
-          const { stdout } = await execAsync(`reg query "${clsidPath}" /ve`);
+          const { stdout } = await execAsync(`reg query "${clsidPath}" /ve`, { windowsHide: true });
           const exePath = this.extractPathFromCLSID(stdout);
           if (exePath) {
             const info = await this.inspect(exePath);
@@ -308,7 +308,7 @@ export class WindowsDetector {
 
   private async checkIfRunning(): Promise<boolean> {
     try {
-      const { stdout } = await execAsync('tasklist /FI "IMAGENAME eq Photoshop.exe"');
+      const { stdout } = await execAsync('tasklist /FI "IMAGENAME eq Photoshop.exe"', { windowsHide: true });
       return stdout.toLowerCase().includes('photoshop.exe');
     } catch {
       return false;
