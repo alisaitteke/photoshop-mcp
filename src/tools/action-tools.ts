@@ -54,6 +54,7 @@ export function createActionTools(connection: PhotoshopConnection): ToolDefiniti
           'Objects are serialized with toSource() and parsed automatically on macOS and Windows.\n' +
           'Background: pass background: true for anything that may take more than a minute. The call returns a job_id at once; follow it with photoshop_get_script_job. Inside the script, mcpProgress(done, total, "message") reports progress. Other tools wait until the job ends.\n' +
           'Long scripts: pass timeout_ms (up to 600000) so the default 30s budget does not kill the job.\n' +
+          'Dialogs: scripts run with app.displayDialogs = DialogModes.NO, but some prompts still appear and block Photoshop until a person dismisses them. Always pass SaveOptions to doc.close() (a bare close() asks to save), and use doc.saveAs(file, options) instead of doc.save() on a document that has never been saved.\n' +
           'Preconditions: valid ExtendScript; active document if script expects one. Side effects: depends on code.',
         inputSchema: {
           type: 'object',

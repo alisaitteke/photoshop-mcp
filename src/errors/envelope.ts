@@ -33,6 +33,7 @@ export type PhotoshopErrorCode =
   | 'automation_permission_denied'
   | 'photoshop_app_not_resolved'
   | 'photoshop_not_detected'
+  | 'photoshop_starting'
   | 'unknown';
 
 export interface PhotoshopErrorEnvelope {
@@ -48,6 +49,11 @@ const ERROR_PATTERNS: Array<{
   code: PhotoshopErrorCode;
   suggested_next_tool?: string;
 }> = [
+  {
+    pattern: /document_not_saved/i,
+    code: 'invalid_arguments',
+    suggested_next_tool: 'photoshop_save_document',
+  },
   {
     pattern: /document_not_found/i,
     code: 'document_not_found',
@@ -204,9 +210,27 @@ const WINDOWS_COM_CONNECT_PATTERN = /failed to connect to photoshop \(COM:/i;
 const WINDOWS_COM_CONNECT_HINT =
   'Windows could not start or reach Photoshop through COM. Its registration may be missing or point at a removed install. Close Photoshop, run it once as Administrator so it registers again, close it, open it normally, then call photoshop_ping. If several versions are installed, set PHOTOSHOP_PATH to the Photoshop.exe to use and restart the MCP server.';
 
+/**
+ * ExtendScript error 52 from `$.evalFile` before Photoshop's scripting engine
+ * is ready (#120). A file error inside a running script reads "I/O error" with
+ * no "Error 52" prefix, so the bare text must not match.
+ */
+const STARTUP_IO_ERROR_PATTERN = /\berror 52\b/i;
+
+const STARTUP_HINT =
+  'Photoshop is still starting and its scripting engine cannot load scripts yet. Wait a few seconds, then call photoshop_ping again until it succeeds.';
+
 export function classifyError(message: string): PhotoshopErrorEnvelope {
   if (SCRATCH_DISK_FULL_PATTERN.test(message)) {
     return scratchDiskFullEnvelope(message);
+  }
+  if (STARTUP_IO_ERROR_PATTERN.test(message)) {
+    return {
+      ok: false,
+      code: 'photoshop_starting',
+      message: `${message.trim()} ${STARTUP_HINT}`,
+      suggested_next_tool: 'photoshop_ping',
+    };
   }
   if (/font_not_found/i.test(message)) {
     return {
@@ -281,7 +305,7 @@ export function refineTimeoutEnvelope(
   if (toolName === 'photoshop_ping') {
     return {
       ...envelope,
-      message: `${envelope.message} Photoshop is still running a previous script. Retry photoshop_ping until it succeeds before photoshop_get_state or photoshop_get_layers.`,
+      message: `${envelope.message} Photoshop is still running a previous script, or a dialog is open in Photoshop (a save prompt or a warning). Scripts cannot close dialogs. Retry photoshop_ping until it succeeds before photoshop_get_state or photoshop_get_layers. If ping keeps timing out, ask the user to check Photoshop for an open dialog and dismiss it.`,
       suggested_next_tool: 'photoshop_ping',
     };
   }
