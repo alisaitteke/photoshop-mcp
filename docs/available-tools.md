@@ -1,6 +1,6 @@
 # Available Tools
 
-**128 tools total** — 111 atomic `photoshop_*` tools plus 17 recipe `photoshop_recipe_*` workflows (single undo step each).
+**132 tools total** — 115 atomic `photoshop_*` tools plus 17 recipe `photoshop_recipe_*` workflows (single undo step each).
 
 Reference for all atomic `photoshop_*` MCP tools exposed by this server (parameters, examples, and return shapes).
 
@@ -9,7 +9,7 @@ Reference for all atomic `photoshop_*` MCP tools exposed by this server (paramet
 ### Connection & Info
 
 #### `photoshop_ping`
-Run a short script in Photoshop. Success means the scripting engine is idle. While a previous script is still running, the call returns `extendscript_timeout` instead of succeeding; retry ping before `photoshop_get_state` or `photoshop_get_layers`. If the OS drive has under 10 GB free, a timeout is reported as `scratch_disk_full` instead. Does not launch Photoshop when it is not running.
+Run a short script in Photoshop. Success means the scripting engine is idle. While a previous script is still running, the call returns `extendscript_timeout` instead of succeeding; retry ping before `photoshop_get_state` or `photoshop_get_layers`. If the OS drive has under 10 GB free, a timeout is reported as `scratch_disk_full` instead. While Photoshop is still starting and its scripting engine cannot load scripts (`Error 52: I/O error`), returns `photoshop_starting`; wait a few seconds and ping again. If ping never succeeds, a dialog may be open in Photoshop; scripts cannot close it, so the user has to. Does not launch Photoshop when it is not running.
 
 ```javascript
 // Example: Check if Photoshop is accessible
@@ -97,7 +97,7 @@ photoshop_set_active_document({ document_id: 42 })
 photoshop_set_active_document({ index: 0 })
 ```
 
-Mutating tools (and most document-scoped reads) also accept `document_id`. Pass the id from `photoshop_get_state` / `photoshop_list_documents` so a Photoshop UI tab switch cannot retarget the edit. Omitted, `null`, and `0` use the active document. A positive unknown id fails with `document_not_found` when another document is open. When nothing is open, a stale id does not block the call. `photoshop_create_document` and `photoshop_open_image` ignore `document_id`.
+Mutating tools (and most document-scoped reads) also accept `document_id`. Pass the id from `photoshop_get_state` / `photoshop_list_documents` so a Photoshop UI tab switch cannot retarget the edit. The previously active document is active again when the call ends, so pass the id on every call. Omitted, `null`, and `0` use the active document. A positive unknown id fails with `document_not_found` when another document is open. When nothing is open, a stale id does not block the call. `photoshop_create_document` and `photoshop_open_image` ignore `document_id`.
 
 #### `photoshop_list_artboards`
 List artboards in the active document (id, name, pixel bounds, `is_active`). Empty when the file is a regular canvas.
@@ -159,7 +159,7 @@ photoshop_save_document({
 Close a document tab. Defaults to the active document; pass `document_id` from `photoshop_list_documents` to close a specific file.
 
 **Parameters:**
-- `save` (boolean, optional): Save before closing (default: false)
+- `save` (boolean, optional): Save before closing (default: false). A document that has never been saved fails with `invalid_arguments` instead of opening the Save As dialog; call `photoshop_save_document` with a path, then close with `save: false`.
 - `document_id` (number, optional): Close that open document instead of the front tab
 
 ```javascript
@@ -241,11 +241,31 @@ photoshop_fill_layer({
 ```
 
 #### `photoshop_get_layers`
-Get list of all layers in the active document.
+List layers in the active document in panel order, top first, with nested groups included. Reading does not change the active layer or visibility.
+
+**Parameters:**
+- `limit` (integer, optional): Most layers to return, 1-500 (default: 200)
+- `offset` (integer, optional): Matching layers to skip (default: 0)
+- `name_contains` (string, optional): Only layers whose name contains this text, ignoring case
+- `kind` (string, optional): `pixel`, `text`, `shape`, `smart_object`, `adjustment`, `fill`, `video`, `3d`, `group`, `artboard` or `background`. `group` leaves out artboards
+- `group_id` (integer, optional): Only layers inside this group or artboard, at any depth
+- `group_name` (string, optional): Same, by exact name. Returns `ambiguous_name` with the ids when several groups share it
+- `max_depth` (integer, optional): Levels to list. `1` is the top level, or the direct children when a group is given
+
+Filters combine. `layerCount` is the whole document and `total` is what the filters matched. When `has_more` is true, call again with `offset` set to `next_offset`.
+
+Each layer has `id`, `name`, `parent_id` (`null` at the top level), `depth`, `kind`, `visible`, `opacity`, `blendMode` and `is_artboard`. Nested layers add `parent_path`, groups add `child_count`, and `clipped`, `locked` and `is_background` appear only when true. Groups and artboards report `LayerSet` as `kind`. `visible` is the layer's own switch, so check the parents too.
 
 ```javascript
 // Example: List all layers
 photoshop_get_layers()
+
+// Example: Outline of a large document, then one group from it
+photoshop_get_layers({ max_depth: 1 })
+photoshop_get_layers({ group_id: 42 })
+
+// Example: Find text layers by name
+photoshop_get_layers({ kind: "text", name_contains: "price" })
 ```
 
 #### `photoshop_set_layer_opacity`
@@ -1009,11 +1029,12 @@ Execute custom ExtendScript code (advanced).
 
 **Parameters:**
 - `code` (string, required): ExtendScript code
-- `timeout_ms` (number, optional): 1000–600000 (default 30000, or `PHOTOSHOP_SCRIPT_TIMEOUT`)
+- `timeout_ms` (number, optional): 1000–600000 (default 30000, or `PHOTOSHOP_SCRIPT_TIMEOUT`; 600000 with `background`)
+- `background` (boolean, optional): return a `job_id` at once instead of waiting for the result
 
 Your code runs inside a wrapping IIFE on the server side. Use an explicit `return` to pass data back — a bare trailing expression or assignment (e.g. `layer.name = "X"`) evaluates to `undefined`, so the tool result shows `"undefined"` even when the mutation succeeded.
 
-Long loops should pass `timeout_ms`. Batch recipes (`batch_watermark`, `csv_to_cards`, …) already use 600s.
+Long loops should pass `background: true` or `timeout_ms`. Call `mcpProgress(done, total, "message")` inside the script to report progress. Other tools wait until the job ends. A timeout returns the `job_id` too, because the script may still be running. Batch recipes (`batch_watermark`, `csv_to_cards`, …) already use 600s.
 
 ```javascript
 // Example: Rename the active layer and return confirmation
@@ -1029,6 +1050,19 @@ photoshop_execute_script({
 photoshop_execute_script({
   code: "return app.documents.length;"
 })
+```
+
+#### `photoshop_get_script_job`
+Check a `photoshop_execute_script` job. Reads files the script writes, so it answers while Photoshop is busy.
+
+**Parameters:**
+- `job_id` (string, optional): Id from `photoshop_execute_script` or its timeout error. Omit to list the 10 newest jobs
+- `wait_ms` (number, optional): 0–30000 (default 0). Wait up to this long for the job to end
+
+**Returns:** `{ ok, summary, details: { job_id, state, elapsed_ms, progress, result, error, note } }`. `state` is `queued`, `running`, `done` or `failed`. Jobs are kept for 24 hours.
+
+```javascript
+photoshop_get_script_job({ job_id: "3f9c0a1b2d4e", wait_ms: 20000 })
 ```
 
 ### Image Manipulation
@@ -1281,6 +1315,70 @@ photoshop_image_stack({
   files: ["/shots/a.jpg", "/shots/b.jpg", "/shots/c.jpg"],
   mode: "median"
 })
+```
+
+### Batch Operations
+
+Each tool returns `details.items` with a `status` per file or layer: `ok`, `unchanged`, `skipped`, `failed` or `not_attempted`. One failure does not stop the rest. All three use a 600s script timeout.
+
+#### `photoshop_batch_process_images`
+Remove the background, resize and export a folder or list of images. Source files are never modified.
+
+**Parameters:**
+- `input_dir` (string) or `files` (string[]): absolute paths; subfolders are not read
+- `output_dir` (string, required): created if missing; a relative path goes under `~/.photoshop-mcp/exports`
+- `remove_background` (boolean, optional): runs `photoshop_recipe_remove_background` on each image
+- `width_px`, `height_px` (number, optional): maximum size, aspect ratio kept
+- `allow_upscale` (boolean, optional): enlarge smaller images too (default: false)
+- `format` (string, optional): `png` (default) or `jpg`; `jpg` fills transparent areas with white
+- `quality` (number, optional): JPG quality 1-12 (default: 10)
+- `suffix` (string, optional): added to each file name
+- `overwrite` (boolean, optional): replace existing outputs (default: false, they are skipped)
+
+If the host times out on a long batch, the server keeps working. Calling again returns `batch_in_progress` until it finishes; after that, the same arguments process only the missing files.
+
+```javascript
+photoshop_batch_process_images({
+  input_dir: "/Users/username/Photos",
+  output_dir: "/Users/username/Photos/cutouts",
+  remove_background: true,
+  width_px: 2000,
+  height_px: 2000
+})
+```
+
+#### `photoshop_export_layers`
+Export layers or groups as transparent PNG files named after the layer. The document is not modified. Masks and effects of parent groups are not applied.
+
+**Parameters:**
+- `output_dir` (string, required): same rules as above
+- `include` (string, optional): `top_level` (default), `layers` or `groups`
+- `layer_names` (string[]), `layer_ids` (number[]), optional: export only these, hidden ones included
+- `include_hidden` (boolean, optional): default false
+- `trim` (boolean, optional): crop to the layer content (default: true)
+- `overwrite` (boolean, optional): default false
+
+```javascript
+photoshop_export_layers({ output_dir: "/tmp/icons", include: "groups" })
+```
+
+#### `photoshop_batch_edit_layers`
+Rename many layers and replace text in many text layers, as one undo step. Hidden layers stay hidden.
+
+**Parameters:**
+- `edits` (array): `{ layer_name | layer_id, new_name?, new_text? }`
+- or `find`, `replace` (string) and `find_in` (`text`, the default, or `names`): literal, case-sensitive
+
+New text takes the style of the first character. Use `photoshop_set_text_ranges` to restore mixed styles.
+
+```javascript
+photoshop_batch_edit_layers({
+  edits: [
+    { layer_name: "Layer 1", new_name: "Hero" },
+    { layer_name: "Title", new_text: "Winter sale" }
+  ]
+})
+photoshop_batch_edit_layers({ find: "2025", replace: "2026" })
 ```
 
 ### Modern Export

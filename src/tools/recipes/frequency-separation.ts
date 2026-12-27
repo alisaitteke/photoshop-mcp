@@ -1,6 +1,6 @@
 import { ToolDefinition, ToolResult } from '../../core/tool-registry.js';
 import { PhotoshopConnection } from '../../platform/connection.js';
-import { clampInt, executeRecipe } from './_shared.js';
+import { clampInt, executeRecipe, heavyScriptTimeoutMs } from './_shared.js';
 
 const TOOL_NAME = 'photoshop_recipe_frequency_separation';
 
@@ -84,5 +84,5 @@ async function runFrequencySeparation(
     };
   `;
 
-  return executeRecipe(connection, 'Frequency Separation', body);
+  return executeRecipe(connection, 'Frequency Separation', body, heavyScriptTimeoutMs());
 }

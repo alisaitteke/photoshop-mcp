@@ -1,8 +1,9 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { recordMcpToolCall } from '../analytics/mcp-session.js';
 import type { ToolHandler } from '../core/tool-registry.js';
+import { MAC_APP_NOT_RESOLVED_PATTERN } from '../platform/macos-app.js';
 import { readOsDriveFreeBytes } from '../platform/os-free-space.js';
-import { EXECUTE_SCRIPT_RETRY_TIMEOUT_MS } from '../platform/script-timeout.js';
+import { findRunningScriptJob, isNeverSent } from '../platform/script-jobs.js';
 
 export type PhotoshopErrorCode =
   | 'no_active_document'
@@ -31,6 +32,8 @@ export type PhotoshopErrorCode =
   | 'photoshop_unreachable'
   | 'automation_permission_denied'
   | 'photoshop_app_not_resolved'
+  | 'photoshop_not_detected'
+  | 'photoshop_starting'
   | 'unknown';
 
 export interface PhotoshopErrorEnvelope {
@@ -46,6 +49,11 @@ const ERROR_PATTERNS: Array<{
   code: PhotoshopErrorCode;
   suggested_next_tool?: string;
 }> = [
+  {
+    pattern: /document_not_saved/i,
+    code: 'invalid_arguments',
+    suggested_next_tool: 'photoshop_save_document',
+  },
   {
     pattern: /document_not_found/i,
     code: 'document_not_found',
@@ -177,16 +185,52 @@ const APPLE_EVENT_ERRORS: Array<{
     suggested_next_tool: 'photoshop_ping',
   },
   {
-    pattern: /\((?:-1728|-2741|-10814)\)/,
+    pattern: MAC_APP_NOT_RESOLVED_PATTERN,
     code: 'photoshop_app_not_resolved',
     hint: 'AppleScript could not resolve the Photoshop application. Set PHOTOSHOP_PATH to the full .app path, for example "/Applications/Adobe Photoshop 2026/Adobe Photoshop 2026.app", then restart the MCP server.',
     suggested_next_tool: 'photoshop_get_capabilities',
   },
 ];
 
+/**
+ * No Photoshop install was found. Covers the current message and the older
+ * "info not available" / "not found on this system" wording, which used to
+ * fall through to `unknown`. Checked after the osascript codes, which name a
+ * more specific cause.
+ */
+const PHOTOSHOP_NOT_DETECTED_PATTERN =
+  /photoshop not detected|photoshop info not available|photoshop not found on this system/i;
+
+const PHOTOSHOP_NOT_DETECTED_HINT =
+  'Start Photoshop, then call photoshop_ping. If Photoshop is installed in a non-standard location, set PHOTOSHOP_PATH to the Photoshop app (macOS: the .app bundle, Windows: Photoshop.exe), then restart the MCP server.';
+
+/** The Windows bridge could not get a Photoshop COM object, so the script never ran. */
+const WINDOWS_COM_CONNECT_PATTERN = /failed to connect to photoshop \(COM:/i;
+
+const WINDOWS_COM_CONNECT_HINT =
+  'Windows could not start or reach Photoshop through COM. Its registration may be missing or point at a removed install. Close Photoshop, run it once as Administrator so it registers again, close it, open it normally, then call photoshop_ping. If several versions are installed, set PHOTOSHOP_PATH to the Photoshop.exe to use and restart the MCP server.';
+
+/**
+ * ExtendScript error 52 from `$.evalFile` before Photoshop's scripting engine
+ * is ready (#120). A file error inside a running script reads "I/O error" with
+ * no "Error 52" prefix, so the bare text must not match.
+ */
+const STARTUP_IO_ERROR_PATTERN = /\berror 52\b/i;
+
+const STARTUP_HINT =
+  'Photoshop is still starting and its scripting engine cannot load scripts yet. Wait a few seconds, then call photoshop_ping again until it succeeds.';
+
 export function classifyError(message: string): PhotoshopErrorEnvelope {
   if (SCRATCH_DISK_FULL_PATTERN.test(message)) {
     return scratchDiskFullEnvelope(message);
+  }
+  if (STARTUP_IO_ERROR_PATTERN.test(message)) {
+    return {
+      ok: false,
+      code: 'photoshop_starting',
+      message: `${message.trim()} ${STARTUP_HINT}`,
+      suggested_next_tool: 'photoshop_ping',
+    };
   }
   if (/font_not_found/i.test(message)) {
     return {
@@ -201,6 +245,24 @@ export function classifyError(message: string): PhotoshopErrorEnvelope {
     if (pattern.test(message)) {
       return { ok: false, code, message: `${message.trim()} ${hint}`, suggested_next_tool };
     }
+  }
+
+  if (PHOTOSHOP_NOT_DETECTED_PATTERN.test(message)) {
+    return {
+      ok: false,
+      code: 'photoshop_not_detected',
+      message: `${message.trim()} ${PHOTOSHOP_NOT_DETECTED_HINT}`,
+      suggested_next_tool: 'photoshop_ping',
+    };
+  }
+
+  if (WINDOWS_COM_CONNECT_PATTERN.test(message)) {
+    return {
+      ok: false,
+      code: 'photoshop_unreachable',
+      message: `${message.trim()} ${WINDOWS_COM_CONNECT_HINT}`,
+      suggested_next_tool: 'photoshop_ping',
+    };
   }
 
   for (const { pattern, code, suggested_next_tool } of ERROR_PATTERNS) {
@@ -226,34 +288,30 @@ const TIMEOUT_BUSY_HINT =
   'The MCP wait ended; Photoshop may still be running that script. Call photoshop_ping until it succeeds before more edits. ' +
   'If every tool call times out, including photoshop_ping, the scripting path itself is not responding (a modal dialog in Photoshop, or on Windows COM starting a different Photoshop version). The UXP bridge panel cannot carry tool scripts.';
 
+const NEVER_SENT_HINT =
+  'Earlier scripts kept Photoshop busy, so this one was dropped before it was sent and changed nothing. Call photoshop_ping until it succeeds, then call this tool again.';
+
 /**
  * Timeouts are classified without knowing which tool failed. Once the wrapper
- * has the tool name, point the agent at ping (Photoshop is often still busy)
- * or at a longer execute_script retry.
+ * has the tool name, point the agent at ping (Photoshop is often still busy).
+ * execute_script already names the job to follow, so that envelope is kept.
  */
 export function refineTimeoutEnvelope(
   toolName: string,
   envelope: PhotoshopErrorEnvelope
 ): PhotoshopErrorEnvelope {
   if (envelope.code !== 'extendscript_timeout') return envelope;
-  if (toolName === 'photoshop_execute_script') {
-    return {
-      ...envelope,
-      message: `${envelope.message} ${TIMEOUT_BUSY_HINT} Retry once with timeout_ms.`,
-      suggested_next_tool: 'photoshop_execute_script',
-      suggested_args: { timeout_ms: EXECUTE_SCRIPT_RETRY_TIMEOUT_MS },
-    };
-  }
+  if (envelope.suggested_args?.job_id) return envelope;
   if (toolName === 'photoshop_ping') {
     return {
       ...envelope,
-      message: `${envelope.message} Photoshop is still running a previous script. Retry photoshop_ping until it succeeds before photoshop_get_state or photoshop_get_layers.`,
+      message: `${envelope.message} Photoshop is still running a previous script, or a dialog is open in Photoshop (a save prompt or a warning). Scripts cannot close dialogs. Retry photoshop_ping until it succeeds before photoshop_get_state or photoshop_get_layers. If ping keeps timing out, ask the user to check Photoshop for an open dialog and dismiss it.`,
       suggested_next_tool: 'photoshop_ping',
     };
   }
   return {
     ...envelope,
-    message: `${envelope.message} ${TIMEOUT_BUSY_HINT}`,
+    message: `${envelope.message} ${isNeverSent(envelope.message) ? NEVER_SENT_HINT : TIMEOUT_BUSY_HINT}`,
     suggested_next_tool: 'photoshop_ping',
   };
 }
@@ -328,9 +386,29 @@ function extractErrorCodeFromResult(result: CallToolResult): string {
   return 'unknown';
 }
 
+/** A timeout caused by a running script job should say which job to follow. */
+async function nameRunningScriptJob(result: CallToolResult): Promise<CallToolResult> {
+  const first = result.content[0];
+  if (first?.type !== 'text' || !first.text.includes('extendscript_timeout')) return result;
+  try {
+    const envelope = JSON.parse(first.text) as PhotoshopErrorEnvelope;
+    if (envelope.code !== 'extendscript_timeout' || envelope.suggested_args?.job_id) return result;
+    const job = await findRunningScriptJob();
+    if (!job) return result;
+    return envelopeToToolResult({
+      ...envelope,
+      message: `${envelope.message} Photoshop is running script job ${job.job_id}; follow it with photoshop_get_script_job, which works while Photoshop is busy.`,
+      suggested_next_tool: 'photoshop_get_script_job',
+      suggested_args: { job_id: job.job_id },
+    });
+  } catch {
+    return result;
+  }
+}
+
 async function finishToolError(toolName: string, result: CallToolResult): Promise<CallToolResult> {
   const diagnosed = await applyScratchDiskDiagnosis(result);
-  return refineTimeoutToolResult(toolName, diagnosed);
+  return nameRunningScriptJob(refineTimeoutToolResult(toolName, diagnosed));
 }
 
 /**

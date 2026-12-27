@@ -36,6 +36,7 @@ export function readPhotoshopDetectCache(now = Date.now()): PhotoshopDetectCache
     }
     if (now - raw.detectedAt > PHOTOSHOP_DETECT_CACHE_TTL_MS) return null;
     if (!existsSync(raw.path)) return null;
+    if (raw.version === 'Unknown') return null;
     return {
       path: raw.path,
       version: raw.version,
@@ -62,10 +63,15 @@ export function writePhotoshopDetectCache(
   writeFileSync(storePath(), JSON.stringify(record), { mode: 0o600 });
 }
 
-export function clearPhotoshopDetectCacheForTests(): void {
+/** Forget the cached detect, e.g. when its install can no longer be started. */
+export function clearPhotoshopDetectCache(): void {
   try {
     unlinkSync(storePath());
   } catch {
     // File may not exist.
   }
+}
+
+export function clearPhotoshopDetectCacheForTests(): void {
+  clearPhotoshopDetectCache();
 }

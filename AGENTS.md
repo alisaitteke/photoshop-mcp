@@ -15,7 +15,7 @@
 
 **Prerequisites:** Photoshop running on Windows or macOS, Node.js 18+. This is unofficial and not affiliated with Adobe.
 
-**Tool surface:** 128 MCP tools — 111 atomic `photoshop_*` + 17 recipe `photoshop_recipe_*`; 24 MCP prompt templates (`ps.*`).
+**Tool surface:** 132 MCP tools — 115 atomic `photoshop_*` + 17 recipe `photoshop_recipe_*`; 24 MCP prompt templates (`ps.*`).
 
 ## Architecture (agent view)
 
@@ -50,9 +50,12 @@ Follow the server `instructions` advertised on MCP `initialize` ([src/prompts/in
 | ---- | --- |
 | Multi-step outcome (remove BG, export for web, portrait enhance) | `photoshop_recipe_*` |
 | Single precise edit | atomic `photoshop_*` |
+| Same steps on many image files | `photoshop_batch_process_images` |
+| Many layers: export as PNG, rename, retext | `photoshop_export_layers`, `photoshop_batch_edit_layers` |
 | Vague user intent | MCP prompt `prompts/get` (e.g. `ps.remove_background`) then call linked recipe/tool |
 | Generative AI (Fill, Remove, Expand) | `photoshop_generative_*` — requires Adobe account + credits |
 | Neural Filters (skin smooth, colorize, …) | `photoshop_neural_filter` — requires UXP bridge loaded |
+| Script longer than about a minute | `photoshop_execute_script` with `background: true`, then `photoshop_get_script_job` |
 | Version / feature check | `photoshop_get_capabilities` |
 | Tracking, leading, paragraph box | `photoshop_set_text_style` (or those fields on `photoshop_create_text_layer`) |
 | Mixed fonts/colors in one text layer | `photoshop_set_text_ranges` |
@@ -93,12 +96,15 @@ Examples: [examples/cursor-config.json](examples/cursor-config.json), [examples/
 
 | Symptom | Fix |
 | ------- | --- |
-| Photoshop not found | Start Photoshop; set `PHOTOSHOP_PATH` if non-standard install |
+| Photoshop not found (`photoshop_not_detected`) | Start Photoshop, then `photoshop_ping`. Every tool detects Photoshop on its first call; detection never launches it. Non-standard install: set `PHOTOSHOP_PATH` (macOS: the `.app` bundle, Windows: `Photoshop.exe`) and restart the MCP server. |
 | Tool times out | Retry `photoshop_ping` until it succeeds. Ping runs a short script and returns `extendscript_timeout` while Photoshop is still busy; only then call `get_state`. Pass `timeout_ms` on `photoshop_execute_script` (max 600s), or set `PHOTOSHOP_SCRIPT_TIMEOUT`; batch recipes already use 600s. |
+| `photoshop_starting` | Photoshop is still starting and returned `Error 52: I/O error`. Wait a few seconds, then ping again until it succeeds. |
+| Ping always times out | A dialog may be open in Photoshop (save prompt, warning). Scripts cannot close it; ask the user to dismiss it, then ping again. |
 | Scratch disk full | `scratch_disk_full` means Photoshop froze or refused the command because the scratch disk is full. Free at least 100 GB on the OS drive (the default scratch disk), then restart Photoshop. Ping again only after that restart. |
 | Font not in the list | `font_not_found`. Photoshop only lists fonts installed for this user. `photoshop_install_font` copies a `.ttf`/`.otf`/`.ttc` the user already has into the current-user font folder and calls `app.refreshFonts()` so an open Photoshop sees it. Use the returned `postScriptName`. |
 | `generative_unavailable` / `version_unsupported` | Call `get_capabilities`; feature may need newer Photoshop or Adobe login |
 | Neural filter fails | **Add Plugin** → `uxp-plugin/manifest.json` → **Load** in UXP Developer Tools — see [docs/development.md](docs/development.md#uxp-bridge-plugin-neural-filters) |
+| Script timed out with a `job_id` | It may still be running, so do not resend it. Call `photoshop_get_script_job`, which works while Photoshop is busy. |
 | No active document | Ask user to open/create a document, then `get_state` |
 
 More: [docs/troubleshooting.md](docs/troubleshooting.md).

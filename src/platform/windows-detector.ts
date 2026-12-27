@@ -1,8 +1,14 @@
 import { exec } from 'child_process';
 import { promisify } from 'util';
-import { access, constants } from 'fs/promises';
+import { access, constants, readdir } from 'fs/promises';
 import { Logger } from '../utils/logger.js';
 import { PhotoshopInfo } from './connection.js';
+import {
+  listFixedDrives,
+  listRunningPhotoshops,
+  readComRegistrations,
+  readFileVersion,
+} from './windows-com-target.js';
 
 const execAsync = promisify(exec);
 
@@ -10,6 +16,33 @@ interface RegistryEntry {
   version: string;
   path: string;
 }
+
+/** Compare dotted versions by number: "270.0" is newer than "90.0", unlike a string compare. */
+export function compareVersions(a: string, b: string): number {
+  const left = a.split('.').map((part) => parseInt(part, 10) || 0);
+  const right = b.split('.').map((part) => parseInt(part, 10) || 0);
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const diff = (left[i] ?? 0) - (right[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+function isBeta(path: string): boolean {
+  return /\(beta\)/i.test(path);
+}
+
+/** Releases before Beta, then newest first. PHOTOSHOP_PATH or a running Beta still selects it. */
+function comparePreferred(a: RegistryEntry, b: RegistryEntry): number {
+  return Number(isBeta(a.path)) - Number(isBeta(b.path)) || compareVersions(b.version, a.version);
+}
+
+function releaseYear(path: string): string | undefined {
+  return path.match(/photoshop[^\\/]*?(20\d{2})/i)?.[1];
+}
+
+const APP_PATHS_KEY =
+  'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\Photoshop.exe';
 
 export class WindowsDetector {
   private logger: Logger;
@@ -25,9 +58,16 @@ export class WindowsDetector {
     const envPath = process.env.PHOTOSHOP_PATH;
     if (envPath) {
       this.logger.debug(`Using environment variable: ${envPath}`);
-      const info = await this.checkPath(envPath);
+      const info = await this.inspect(envPath);
       if (info) return info;
+      this.logger.warn(
+        `PHOTOSHOP_PATH is set but no Photoshop.exe was found at ${envPath}. Falling back to automatic detection.`
+      );
     }
+
+    // A running Photoshop reports its own path, whichever drive it is on.
+    const runningInfo = await this.detectFromRunningProcess();
+    if (runningInfo) return runningInfo;
 
     // Try registry detection
     try {
@@ -40,11 +80,51 @@ export class WindowsDetector {
     // Try common installation paths
     const commonPaths = this.getCommonPaths();
     for (const path of commonPaths) {
-      const info = await this.checkPath(path);
+      const info = await this.inspect(path);
       if (info) return info;
     }
 
+    const scannedInfo = await this.detectFromDriveScan();
+    if (scannedInfo) return scannedInfo;
+
     throw new Error('Photoshop not found on this system');
+  }
+
+  private async detectFromRunningProcess(): Promise<PhotoshopInfo | null> {
+    for (const { path } of await listRunningPhotoshops()) {
+      const info = path ? await this.inspect(path) : null;
+      if (info) return info;
+    }
+    return null;
+  }
+
+  /** Last resort: installs on any fixed drive that no registry key points at. */
+  private async detectFromDriveScan(): Promise<PhotoshopInfo | null> {
+    const found: RegistryEntry[] = [];
+    for (const drive of await listFixedDrives()) {
+      const parents = [
+        `${drive}Program Files\\Adobe`,
+        `${drive}Program Files (x86)\\Adobe`,
+        `${drive}Program Files`,
+        `${drive}Adobe`,
+        drive.replace(/\\$/, ''),
+      ];
+      for (const parent of parents) {
+        // "D:" alone means the current folder on D:, so read the root as "D:\".
+        const names = await readdir(parent.endsWith(':') ? `${parent}\\` : parent).catch(
+          () => [] as string[]
+        );
+        for (const name of names.filter((entry) => /photoshop/i.test(entry))) {
+          found.push({ version: releaseYear(name) ?? '0', path: `${parent}\\${name}` });
+        }
+      }
+    }
+
+    for (const entry of found.sort(comparePreferred)) {
+      const info = await this.inspect(entry.path);
+      if (info) return info;
+    }
+    return null;
   }
 
   private async detectFromRegistry(): Promise<PhotoshopInfo | null> {
@@ -55,21 +135,42 @@ export class WindowsDetector {
         'HKLM\\SOFTWARE\\WOW6432Node\\Adobe\\Photoshop',
       ];
 
+      const entries: RegistryEntry[] = [];
       for (const regPath of registryPaths) {
         try {
-          const { stdout } = await execAsync(`reg query "${regPath}" /s`);
-          const entries = this.parseRegistryOutput(stdout);
-          
-          if (entries.length > 0) {
-            // Get the latest version
-            const latest = entries.sort((a, b) => b.version.localeCompare(a.version))[0];
-            const info = await this.checkPath(latest.path);
-            if (info) return info;
-          }
+          const { stdout } = await execAsync(`reg query "${regPath}" /s`, { windowsHide: true });
+          entries.push(...this.parseRegistryOutput(stdout));
         } catch {
           // Continue to next registry path
           continue;
         }
+      }
+
+      // An uninstalled version can leave its key behind, so try every entry
+      // instead of giving up after the newest.
+      entries.sort(comparePreferred);
+      for (const entry of entries) {
+        const info = await this.inspect(entry.path);
+        if (info) return info;
+      }
+
+      // The Adobe key can lack ApplicationPath; the exe is registered elsewhere too.
+      try {
+        const { stdout } = await execAsync(`reg query "${APP_PATHS_KEY}" /ve`, { windowsHide: true });
+        const exePath = this.extractPathFromCLSID(stdout);
+        const info = exePath ? await this.inspect(exePath) : null;
+        if (info) return info;
+      } catch {
+        // Not registered there.
+      }
+
+      const comServers = ((await readComRegistrations()) ?? [])
+        .filter((registration) => registration.serverExists)
+        .map(({ progId, server }) => ({ version: progId.match(/\d+$/)?.[0] ?? '0', path: server }))
+        .sort(comparePreferred);
+      for (const { path } of comServers) {
+        const info = await this.inspect(path);
+        if (info) return info;
       }
 
       // Try COM CLSID registry
@@ -80,10 +181,10 @@ export class WindowsDetector {
 
       for (const clsidPath of clsidPaths) {
         try {
-          const { stdout } = await execAsync(`reg query "${clsidPath}" /ve`);
+          const { stdout } = await execAsync(`reg query "${clsidPath}" /ve`, { windowsHide: true });
           const exePath = this.extractPathFromCLSID(stdout);
           if (exePath) {
-            const info = await this.checkPath(exePath);
+            const info = await this.inspect(exePath);
             if (info) return info;
           }
         } catch {
@@ -137,8 +238,11 @@ export class WindowsDetector {
 
     const paths: string[] = [];
     
-    // Generate paths for versions 2012-2025
-    for (let year = 2025; year >= 2012; year--) {
+    // Generate paths from next year's release (Adobe ships "Photoshop N+1"
+    // in the autumn of year N) back to 2012, so new versions are found
+    // without a code change.
+    const maxYear = new Date().getFullYear() + 1;
+    for (let year = maxYear; year >= 2012; year--) {
       paths.push(
         `${programFiles}\\Adobe\\Adobe Photoshop ${year}\\Photoshop.exe`,
         `${programFilesX86}\\Adobe\\Adobe Photoshop ${year}\\Photoshop.exe`,
@@ -156,10 +260,14 @@ export class WindowsDetector {
     return paths;
   }
 
-  private async checkPath(path: string): Promise<PhotoshopInfo | null> {
+  /** Install details for a Photoshop.exe or its folder; null when it is not there. */
+  async inspect(path: string): Promise<PhotoshopInfo | null> {
     try {
-      // Clean up path
-      let cleanPath = path.trim().replace(/^"|"$/g, '');
+      // Clean up path; registry ApplicationPath values end with a backslash
+      let cleanPath = path
+        .trim()
+        .replace(/^"|"$/g, '')
+        .replace(/[\\/]+$/, '');
       
       // If path is a directory, append Photoshop.exe
       if (!cleanPath.toLowerCase().endsWith('.exe')) {
@@ -168,7 +276,7 @@ export class WindowsDetector {
 
       await access(cleanPath, constants.F_OK);
       
-      const version = this.extractVersionFromPath(cleanPath);
+      const version = (await readFileVersion(cleanPath)) ?? this.extractVersionFromPath(cleanPath);
       
       this.logger.info(`Found Photoshop at: ${cleanPath}`);
       
@@ -184,13 +292,13 @@ export class WindowsDetector {
 
   private extractVersionFromPath(path: string): string {
     // Try to extract year from path
-    const yearMatch = path.match(/(\d{4})/);
-    if (yearMatch) {
-      return yearMatch[1];
+    const year = releaseYear(path);
+    if (year) {
+      return year;
     }
 
     // Try to extract version number
-    const versionMatch = path.match(/(\d+\.\d+)/);
+    const versionMatch = path.match(/photoshop[^\\/]*?(\d+\.\d+)/i);
     if (versionMatch) {
       return versionMatch[1];
     }
@@ -200,7 +308,7 @@ export class WindowsDetector {
 
   private async checkIfRunning(): Promise<boolean> {
     try {
-      const { stdout } = await execAsync('tasklist /FI "IMAGENAME eq Photoshop.exe"');
+      const { stdout } = await execAsync('tasklist /FI "IMAGENAME eq Photoshop.exe"', { windowsHide: true });
       return stdout.toLowerCase().includes('photoshop.exe');
     } catch {
       return false;

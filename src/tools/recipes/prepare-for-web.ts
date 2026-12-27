@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { ToolDefinition, ToolResult } from '../../core/tool-registry.js';
 import { resolveExportPath } from '../../lib/export-paths.js';
 import { PhotoshopConnection } from '../../platform/connection.js';
-import { clampInt, executeRecipe, jsString } from './_shared.js';
+import { clampInt, executeRecipe, heavyScriptTimeoutMs, jsString } from './_shared.js';
 
 const TOOL_NAME = 'photoshop_recipe_prepare_for_web';
 
@@ -131,7 +131,7 @@ async function runPrepareForWeb(
     }
   `;
 
-  return executeRecipe(connection, 'Prepare for Web', body);
+  return executeRecipe(connection, 'Prepare for Web', body, heavyScriptTimeoutMs());
 }
 
 function parseFormat(raw: unknown): WebFormat {

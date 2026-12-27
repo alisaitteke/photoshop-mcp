@@ -63,6 +63,9 @@ Recipe tools over atomic chains
   photoshop-recipes skill on plugin installs. Without that skill, call
   prompts/list and the matching ps.* prompt.
 - Use atomic \`photoshop_*\` tools only for a single precise edit no recipe covers.
+- Same steps on several image files, background removal included:
+  \`photoshop_batch_process_images\` once, not one call per file. Several layers:
+  \`photoshop_batch_edit_layers\` or \`photoshop_export_layers\`.
 
 Units & conventions
 - All numeric coordinates, widths, heights and bounds are pixels. The server
@@ -94,16 +97,23 @@ Error recovery contract
     succeeds only when Photoshop finishes it. Retry ping until it succeeds,
     then call \`photoshop_get_state\`. Do not call \`photoshop_get_state\` or
     \`photoshop_get_layers\` while ping is still returning
-    \`extendscript_timeout\`. If the timed-out tool was
-    \`photoshop_execute_script\`, retry **once** with \`timeout_ms\` (e.g. 180000,
-    max 600000) or use a batch recipe (those already use 600s). Set env
-    \`PHOTOSHOP_SCRIPT_TIMEOUT\` to raise the default.
+    \`extendscript_timeout\`. If the envelope carries a \`job_id\`, do not send
+    the script again; read its outcome with \`photoshop_get_script_job\`, which
+    works while Photoshop is busy. For long scripts pass \`background: true\`
+    to \`photoshop_execute_script\` up front.
   - \`scratch_disk_full\` — Photoshop is out of scratch space. It may show
     "Could not initialize Photoshop because the scratch disks are full",
     "Could not complete your request because the scratch disks are full", or
     "Scratch Disk Low", and then freeze so a script times out. Free at least
     100 GB on the primary scratch disk (the OS drive by default), then restart
     Photoshop. Ping and \`get_state\` wait until that restart.
+  - \`photoshop_starting\` — Photoshop is open but its scripting engine
+    cannot load scripts yet (ExtendScript "Error 52: I/O error"). Wait a few
+    seconds and call \`photoshop_ping\` again until it succeeds. Do not treat
+    it as a broken install.
+  - If \`photoshop_ping\` keeps returning \`extendscript_timeout\`, a dialog
+    may be open in Photoshop (a save prompt or a warning). Scripts cannot
+    close it; ask the user to dismiss it, then ping again.
   - \`artboard_not_found\` — call \`photoshop_list_artboards\` or
     \`photoshop_create_artboard\`.
   - \`font_not_found\` — the name is not in Photoshop's font list. Call

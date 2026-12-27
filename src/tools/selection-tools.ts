@@ -9,8 +9,10 @@ import {
   atomicSuccess,
   parseSnippetResult,
   runSnippet,
+  visibleChangeWarning,
 } from './atomic-shared.js';
 import type { PhotoshopErrorCode } from '../errors/envelope.js';
+import { heavyScriptTimeoutMs } from '../platform/script-timeout.js';
 
 function mapSelectionSnippetFailure(parsed: Record<string, unknown>): ToolResult | null {
   if (parsed.ok !== false) return null;
@@ -702,13 +704,21 @@ async function createLayerMask(connection: PhotoshopConnection): Promise<ToolRes
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.createLayerMask();
-    await api.executeScript(script);
+    const parsed = parseSnippetResult(await api.executeScript(script));
+    if (parsed?.maskCreated === false) {
+      throw new Error(
+        'Layer already has a mask, so nothing was created. Delete or apply it first, or edit it with photoshop_apply_gradient_mask.'
+      );
+    }
 
     return {
       content: [
         {
           type: 'text' as const,
-          text: 'Layer mask created from selection',
+          text:
+            parsed?.fromSelection === false
+              ? 'Layer mask created. Nothing was selected, so it reveals the whole layer.'
+              : 'Layer mask created from selection',
         },
       ],
     };
@@ -804,7 +814,11 @@ async function selectSubject(
   }
 
   try {
-    const raw = await runSnippet(connection, ExtendScriptSnippets.selectSubject(sampleAllLayers));
+    const raw = await runSnippet(
+      connection,
+      ExtendScriptSnippets.selectSubject(sampleAllLayers),
+      heavyScriptTimeoutMs()
+    );
     const parsed = parseSnippetResult(raw);
     if (!parsed) {
       return atomicFailureFromError(new Error(`Snippet returned unparseable payload: ${String(raw)}`));
@@ -819,13 +833,18 @@ async function selectSubject(
 
 async function contentAwareFill(connection: PhotoshopConnection): Promise<ToolResult> {
   try {
-    const raw = await runSnippet(connection, ExtendScriptSnippets.contentAwareFill());
+    const raw = await runSnippet(
+      connection,
+      ExtendScriptSnippets.contentAwareFill(),
+      heavyScriptTimeoutMs()
+    );
     const parsed = parseSnippetResult(raw);
     if (!parsed) {
       return atomicFailureFromError(new Error(`Snippet returned unparseable payload: ${String(raw)}`));
     }
 
-    return atomicSuccess('Content-aware fill applied', parsed);
+    const warning = visibleChangeWarning(raw);
+    return atomicSuccess('Content-aware fill applied', warning ? { ...parsed, warning } : parsed);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (/selection_required/i.test(message)) {

@@ -44,7 +44,7 @@ flowchart TB
 | ----- | -------------- | --------- |
 | **MCP core** | Tool/prompt registry, session, MCP protocol | `src/core/` |
 | **Platform** | Photoshop detection, script execution | `src/platform/` |
-| **Tools** | 111 atomic + 17 recipe (128 total) | `src/tools/` |
+| **Tools** | 115 atomic + 17 recipe (132 total) | `src/tools/` |
 | **Prompt layer** | Server instructions, 23 MCP prompt templates | `src/prompts/` |
 | **Errors** | Structured envelopes for agent self-correction | `src/errors/envelope.ts` |
 | **Standalone UI** | Hono API, multi-provider agent, chat persistence | `src/ui/`, `web/` |
@@ -56,7 +56,7 @@ flowchart TB
 
 `PhotoshopMCPServer` wires the official MCP SDK with:
 
-- **128 tools** registered via `ToolRegistry` (atomic operations + outcome-oriented recipes + generative/neural AI).
+- **132 tools** registered via `ToolRegistry` (atomic operations + outcome-oriented recipes + generative/neural AI).
 - **24 prompts** via `PromptRegistry` (`prompts/list`, `prompts/get`).
 - **Server instructions** on `initialize` — workflow contract for host LLMs (state-before-action, prefer recipes, error recovery). See [`src/prompts/instructions.ts`](../src/prompts/instructions.ts).
 - **Structured error wrapping** — every tool handler passes through `wrapToolHandler` so failures return JSON with `code` and `suggested_next_tool` for agentic repair loops.
@@ -120,9 +120,15 @@ The UI restricts the agent to **Photoshop MCP tools only** — no shell, filesys
 
 ---
 
+## Script jobs
+
+Photoshop runs one script at a time and answers nothing else meanwhile, and killing `osascript`/`cscript` on a timeout does not stop the JSX. So every `photoshop_execute_script` call is a job ([`src/platform/script-jobs.ts`](../src/platform/script-jobs.ts)): the script writes its own start, progress and result to `<temp folder>/photoshop-mcp-jobs/<job_id>/`, and `photoshop_get_script_job` only reads those files. `background: true` uses the same serial queue but returns the `job_id` at once. A running script cannot be cancelled from outside. Job folders are removed after 24 hours.
+
+---
+
 ## Error recovery contract
 
-[`src/errors/envelope.ts`](../src/errors/envelope.ts) classifies ExtendScript/runtime failures into typed codes (`no_active_document`, `extendscript_timeout`, `scratch_disk_full`, `artboard_not_found`, `version_unsupported`, `generative_unavailable`, …) and suggests the next tool (`photoshop_get_state`, `photoshop_execute_script`, `photoshop_list_artboards`, `photoshop_get_capabilities`, etc.).
+[`src/errors/envelope.ts`](../src/errors/envelope.ts) classifies ExtendScript/runtime failures into typed codes (`no_active_document`, `extendscript_timeout`, `scratch_disk_full`, `photoshop_not_detected`, `photoshop_unreachable`, `photoshop_starting`, `artboard_not_found`, `version_unsupported`, `generative_unavailable`, …) and suggests the next tool (`photoshop_get_state`, `photoshop_execute_script`, `photoshop_list_artboards`, `photoshop_get_capabilities`, etc.).
 
 This is intentional **agent UX design**: hosts can self-correct without guessing, which matters when non-technical users drive Photoshop through natural language.
 

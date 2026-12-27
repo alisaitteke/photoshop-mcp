@@ -1,8 +1,15 @@
 import { ToolDefinition, ToolResult } from '../core/tool-registry.js';
 import { PhotoshopConnection } from '../platform/connection.js';
-import { PhotoshopAPIFactory } from '../api/photoshop-api.js';
+import { PhotoshopAPIFactory, type PhotoshopAPI } from '../api/photoshop-api.js';
 import { ExtendScriptSnippets } from '../api/extendscript.js';
-import { resolveScriptTimeoutMs } from '../platform/script-timeout.js';
+import { BATCH_SCRIPT_TIMEOUT_MS, resolveScriptTimeoutMs } from '../platform/script-timeout.js';
+import {
+  createScriptJob,
+  isReplyLost,
+  settleScriptJob,
+  wrapScriptJob,
+} from '../platform/script-jobs.js';
+import { atomicFailure, atomicSuccess } from './atomic-shared.js';
 
 export function createActionTools(connection: PhotoshopConnection): ToolDefinition[] {
   return [
@@ -45,7 +52,9 @@ export function createActionTools(connection: PhotoshopConnection): ToolDefiniti
           'IMPORTANT: Your code runs inside a wrapping IIFE. Use an explicit `return` to pass data back — ' +
           'a bare trailing expression returns undefined. Example: `return { ok: true };` ' +
           'Objects are serialized with toSource() and parsed automatically on macOS and Windows.\n' +
+          'Background: pass background: true for anything that may take more than a minute. The call returns a job_id at once; follow it with photoshop_get_script_job. Inside the script, mcpProgress(done, total, "message") reports progress. Other tools wait until the job ends.\n' +
           'Long scripts: pass timeout_ms (up to 600000) so the default 30s budget does not kill the job.\n' +
+          'Dialogs: scripts run with app.displayDialogs = DialogModes.NO, but some prompts still appear and block Photoshop until a person dismisses them. Always pass SaveOptions to doc.close() (a bare close() asks to save), and use doc.saveAs(file, options) instead of doc.save() on a document that has never been saved.\n' +
           'Preconditions: valid ExtendScript; active document if script expects one. Side effects: depends on code.',
         inputSchema: {
           type: 'object',
@@ -60,6 +69,12 @@ export function createActionTools(connection: PhotoshopConnection): ToolDefiniti
                 'Script timeout in milliseconds (default 30000, max 600000). Override with env PHOTOSHOP_SCRIPT_TIMEOUT. Use for long loops, batch jobs, or large documents.',
               minimum: 1000,
               maximum: 600000,
+            },
+            background: {
+              type: 'boolean',
+              description:
+                'Return a job_id immediately instead of waiting for the result (default false). timeout_ms then defaults to 600000 and only limits how long the server waits for the reply; the job stays readable after that.',
+              default: false,
             },
           },
           required: ['code'],
@@ -82,7 +97,7 @@ async function playAction(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.playAction(actionName, actionSetName);
-    await api.executeScript(script);
+    await api.executeScript(script, BATCH_SCRIPT_TIMEOUT_MS);
 
     return {
       content: [
@@ -105,6 +120,34 @@ async function playAction(
   }
 }
 
+async function runScriptJob(
+  api: PhotoshopAPI,
+  jobId: string,
+  script: string,
+  timeoutMs: number
+): Promise<unknown> {
+  try {
+    const result = await api.executeScript(wrapScriptJob(jobId, script), timeoutMs);
+    await settleScriptJob(jobId, { ok: true, result }).catch(() => undefined);
+    return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await settleScriptJob(jobId, { ok: false, error: message }).catch(() => undefined);
+    throw error;
+  }
+}
+
+function customScriptResult(result: unknown): ToolResult {
+  return {
+    content: [
+      {
+        type: 'text' as const,
+        text: `Custom script executed\nResult: ${JSON.stringify(result)}`,
+      },
+    ],
+  };
+}
+
 async function executeCustomScript(
   connection: PhotoshopConnection,
   args: Record<string, unknown>
@@ -115,20 +158,49 @@ async function executeCustomScript(
     const apiFactory = new PhotoshopAPIFactory(connection);
     const api = await apiFactory.createAPI();
 
+    const background = args.background === true;
     const timeoutMs = resolveScriptTimeoutMs(
-      typeof args.timeout_ms === 'number' ? args.timeout_ms : undefined
+      typeof args.timeout_ms === 'number'
+        ? args.timeout_ms
+        : background
+          ? BATCH_SCRIPT_TIMEOUT_MS
+          : undefined
     );
     const script = ExtendScriptSnippets.executeCustomScript(code);
-    const result = await api.executeScript(script, timeoutMs);
 
-    return {
-      content: [
-        {
-          type: 'text' as const,
-          text: `Custom script executed\nResult: ${JSON.stringify(result)}`,
-        },
-      ],
-    };
+    if (background) {
+      const jobId = await createScriptJob(code);
+      void runScriptJob(api, jobId, script, timeoutMs).catch(() => undefined);
+      return atomicSuccess(
+        `Script job ${jobId} started`,
+        { job_id: jobId, state: 'queued' },
+        'photoshop_get_script_job'
+      );
+    }
+
+    // Job files only add recovery; a full or read-only temp folder must not stop the script.
+    const jobId = await createScriptJob(code).catch(() => null);
+    if (jobId === null) {
+      const plain = await api.executeScript(script, timeoutMs);
+      return customScriptResult(plain);
+    }
+
+    let result: unknown;
+    try {
+      result = await runScriptJob(api, jobId, script, timeoutMs);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!isReplyLost(message)) throw error;
+      return atomicFailure({
+        ok: false,
+        code: 'extendscript_timeout',
+        message: `${message}. No reply within ${timeoutMs}ms, but the script may still be running in Photoshop. Do not send it again: that could apply it twice. Call photoshop_get_script_job with job_id ${jobId} to get its progress and result.`,
+        suggested_next_tool: 'photoshop_get_script_job',
+        suggested_args: { job_id: jobId },
+      });
+    }
+
+    return customScriptResult(result);
   } catch (error) {
     return {
       content: [

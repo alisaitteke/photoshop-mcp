@@ -1,12 +1,12 @@
 import { ToolDefinition, ToolResult } from '../../core/tool-registry.js';
-import { ExtendScriptSnippets } from '../../api/extendscript.js';
+import { ExtendScriptSnippets, MCP_PIXEL_EDIT_HELPERS } from '../../api/extendscript.js';
 import { getPhotoshopCapabilities } from '../../platform/capabilities.js';
 import { PhotoshopConnection } from '../../platform/connection.js';
 import {
   parseGenerativeResult,
   runGenerativeSnippet,
 } from '../generative/_shared.js';
-import { clampInt, executeRecipe, toolFailure } from './_shared.js';
+import { clampInt, executeRecipe, heavyScriptTimeoutMs, toolFailure } from './_shared.js';
 
 const TOOL_NAME = 'photoshop_recipe_remove_distraction';
 
@@ -108,7 +108,9 @@ async function runRemoveDistraction(
   }
 
   const body = `
+    ${MCP_PIXEL_EDIT_HELPERS}
     var doc = app.activeDocument;
+    __mcp_targetLayerPixels();
     var hasSel = false;
     try { hasSel = doc.selection.bounds != null; } catch (e) { hasSel = false; }
     if (!hasSel) {
@@ -143,5 +145,5 @@ async function runRemoveDistraction(
     };
   `;
 
-  return executeRecipe(connection, 'Remove Distraction', body);
+  return executeRecipe(connection, 'Remove Distraction', body, heavyScriptTimeoutMs());
 }

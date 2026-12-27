@@ -6,6 +6,7 @@ import {
   executeRecipe,
   gradientMaskAxisPercents,
   gradientMaskDefaultAngle,
+  heavyScriptTimeoutMs,
 } from './_shared.js';
 
 const TOOL_NAME = 'photoshop_recipe_gradient_fade';
@@ -129,7 +130,7 @@ async function runGradientFade(
     };
   `;
 
-  return executeRecipe(connection, 'Gradient Fade', body);
+  return executeRecipe(connection, 'Gradient Fade', body, heavyScriptTimeoutMs());
 }
 
 function parseGradientDirection(value: unknown): GradientMaskDirection {

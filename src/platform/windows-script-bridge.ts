@@ -6,6 +6,21 @@ export const WINDOWS_JSX_ENV = 'PSMCP_JSX';
 /** Child-process env var holding the UTF-16 result file path. */
 export const WINDOWS_RESULT_ENV = 'PSMCP_RESULT';
 
+const DEFAULT_COM_PROG_ID = 'Photoshop.Application';
+const COM_PROG_ID_PATTERN = /^Photoshop\.Application(\.\d+)?$/;
+
+let comProgIds: string[] = [DEFAULT_COM_PROG_ID];
+
+/**
+ * ProgIDs the bridge tries, in order. The unversioned one belongs to whichever
+ * Photoshop registered last, and can be missing entirely, so the connection
+ * sets the ones that match the install it targets.
+ */
+export function setWindowsComProgIds(progIds: string[]): void {
+  const valid = progIds.filter((progId) => COM_PROG_ID_PATTERN.test(progId));
+  comProgIds = valid.length > 0 ? valid : [DEFAULT_COM_PROG_ID];
+}
+
 /**
  * ASCII-only cscript bridge.
  *
@@ -19,6 +34,7 @@ export function buildWindowsBridgeScript(): string {
   return `
 On Error Resume Next
 Dim shell, jsxPath, outFile, photoshopApp, result, jsxForJs
+Dim progIds, progId, connected, connectError
 
 Sub WriteResult(text)
     On Error Resume Next
@@ -52,16 +68,26 @@ If jsxPath = "" Or outFile = "" Then
     WScript.Quit 1
 End If
 
-Set photoshopApp = CreateObject("Photoshop.Application")
-If Err.Number <> 0 Then
-    WriteResult "ERROR: Failed to connect to Photoshop - " & Err.Description
+progIds = Split("${comProgIds.join(',')}", ",")
+connected = False
+connectError = ""
+For Each progId In progIds
+    Err.Clear
+    Set photoshopApp = CreateObject(progId)
+    If Err.Number = 0 Then
+        connected = True
+        Exit For
+    End If
+    If connectError = "" Then connectError = Err.Description
+Next
+If Not connected Then
+    WriteResult "ERROR: Failed to connect to Photoshop (COM: " & Join(progIds, ", ") & ") - " & connectError
     WScript.Quit 1
 End If
 
 Err.Clear
-jsxForJs = Replace(jsxPath, "\\", "\\\\")
-jsxForJs = Replace(jsxForJs, "'", "\\'")
-result = photoshopApp.DoJavaScript("$.evalFile('" & jsxForJs & "')")
+jsxForJs = Replace(jsxPath, "\\", "/")
+result = photoshopApp.DoJavaScript("$.evalFile(new File(""" & jsxForJs & """))")
 
 If Err.Number <> 0 Then
     WriteResult "ERROR: " & Err.Description

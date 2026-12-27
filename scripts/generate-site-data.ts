@@ -56,6 +56,7 @@ const CATEGORY_BY_FILE: Record<string, { id: string; label: string }> = {
   'mask-tools.ts': { id: 'selection', label: 'Selections & masks' },
   'history-tools.ts': { id: 'history', label: 'History & undo' },
   'action-tools.ts': { id: 'automation', label: 'Actions & scripts' },
+  'script-job-tools.ts': { id: 'automation', label: 'Actions & scripts' },
   'image-tools.ts': { id: 'image', label: 'Image' },
   'image-placement-tools.ts': { id: 'image', label: 'Image' },
   'smart-object-tools.ts': { id: 'smart-objects', label: 'Smart Objects' },
@@ -65,6 +66,7 @@ const CATEGORY_BY_FILE: Record<string, { id: string; label: string }> = {
   'style-tools.ts': { id: 'styles', label: 'Layer styles' },
   'data-tools.ts': { id: 'data', label: 'Data-driven graphics' },
   'export-tools.ts': { id: 'export', label: 'Export' },
+  'batch-tools.ts': { id: 'batch', label: 'Batch' },
   'artboard-tools.ts': { id: 'document', label: 'Documents' },
 };
 

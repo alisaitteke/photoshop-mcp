@@ -121,6 +121,7 @@ export const TOOL_ANNOTATIONS: Record<string, PhotoshopToolAnnotations> = {
 
   photoshop_play_action: harm(false),
   photoshop_execute_script: harm(false, true),
+  photoshop_get_script_job: read,
 
   photoshop_undo: harm(false),
   photoshop_redo: harm(false),
@@ -158,6 +159,10 @@ export const TOOL_ANNOTATIONS: Record<string, PhotoshopToolAnnotations> = {
   photoshop_create_artboard: edit(false),
   photoshop_set_active_artboard: edit(true),
   photoshop_export_artboards: edit(false),
+
+  photoshop_batch_process_images: edit(true),
+  photoshop_export_layers: edit(true),
+  photoshop_batch_edit_layers: edit(false),
 
   photoshop_recipe_remove_background: edit(false),
   photoshop_recipe_enhance_portrait: edit(false),

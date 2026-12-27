@@ -7,6 +7,7 @@ import { createColorAdjustmentTools } from '../../tools/color-adjustment-tools.j
 import { createDataTools } from '../../tools/data-tools.js';
 import { createDocumentTools } from '../../tools/document-tools.js';
 import { createExportTools } from '../../tools/export-tools.js';
+import { createBatchTools } from '../../tools/batch-tools.js';
 import { createFilterTools } from '../../tools/filter-tools.js';
 import { createGenerativeTools } from '../../tools/generative-tools.js';
 import { createHistoryTools } from '../../tools/history-tools.js';
@@ -19,6 +20,7 @@ import { createLayerTransformTools } from '../../tools/layer-transform-tools.js'
 import { createMaskTools } from '../../tools/mask-tools.js';
 import { createNeuralTools } from '../../tools/neural-tools.js';
 import { createRecipeTools } from '../../tools/recipes/index.js';
+import { createScriptJobTools } from '../../tools/script-job-tools.js';
 import { createSelectionTools } from '../../tools/selection-tools.js';
 import { createSessionTools } from '../../tools/session-tools.js';
 import { createSmartObjectTools } from '../../tools/smart-object-tools.js';
@@ -61,6 +63,7 @@ export function listToolSurfaces(): ToolSurface[] {
     ...createSelectionTools(connection),
     ...createMaskTools(connection),
     ...createActionTools(connection),
+    ...createScriptJobTools(),
     ...createHistoryTools(connection),
     ...createLayerOrderingTools(connection),
     ...createStateTools(connection),
@@ -72,6 +75,7 @@ export function listToolSurfaces(): ToolSurface[] {
     ...createStackTools(connection),
     ...createExportTools(connection),
     ...createArtboardTools(connection),
+    ...createBatchTools(connection),
     ...createRecipeTools(connection),
   ];
   return definitions.map((definition) => {

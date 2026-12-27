@@ -54,6 +54,24 @@ nothing is sent to TypeSafe; with it, prompts also go to `api.typesafe.ai`.
 Routes, thresholds and the off switch:
 [`docs/standalone-ui.md`](docs/standalone-ui.md#jev-intent-routing-experimental-opt-in).
 
+## New: whole folders and many layers at once
+
+Point it at a folder and get cut-outs back. Originals stay as they are, and one
+broken file doesn't stop the rest.
+
+<img src="./images/feature-batch-cutout.jpg" alt="Four product images in a folder and the four transparent PNGs that photoshop_batch_process_images wrote" width="100%" />
+
+Rename layers or change text across a document. Each call is one undo step.
+
+<img src="./images/feature-batch-layers.png" alt="A poster and its layer list before and after: 2026 became 2027 in three text layers and seven layers got new names" width="100%" />
+
+Long scripts can run as a job you can check on, and layer lists come in pages, so
+large PSDs are quicker to read.
+
+<img src="./images/feature-long-jobs.png" alt="A background script reporting 13 of 40 steps while Photoshop is busy, and photoshop_get_layers timings for 1001 layers: 19.0 s before, 0.45 s now" width="100%" />
+
+<sub>Laid out from real tool results on macOS. The product images are 3D renders made for this page.</sub>
+
 ## What can it do?
 
 - ✂️ **Remove backgrounds** — subject isolated with a clean, editable mask
@@ -61,10 +79,11 @@ Routes, thresholds and the off switch:
 - 🌐 **Export for web & social** — sRGB, sharpened, correctly sized for Instagram, X, and more
 - 🎞️ **Make carousels** — split one wide design into seamless, numbered slides
 - 💧 **Watermark in bulk** — a whole folder of photos in one go, originals untouched
+- 🗂️ **Work in batches** — cut out, resize and export a folder of images, save layers as PNGs, rename many layers at once
 - 🎨 **Color grade & more** — film looks, sky replacement, generative fill (Adobe account required)
 - ⏪ **Stay safe** — every multi-step "recipe" is a single undo step in Photoshop
 
-Under the hood: 128 tools (111 atomic + 17 one-step recipes) — full list in
+Under the hood: 132 tools (115 atomic + 17 one-step recipes) — full list in
 [`docs/available-tools.md`](docs/available-tools.md).
 
 ## Try saying
@@ -166,7 +185,7 @@ next. Common fixes: [`docs/troubleshooting.md`](docs/troubleshooting.md).
 
 ## Documentation
 
-- [Available tools](docs/available-tools.md) — all 128 tools with parameters
+- [Available tools](docs/available-tools.md) — all 132 tools with parameters
 - [Standalone UI](docs/standalone-ui.md) — providers, auth modes, Action Plan, security
 - [Prompt layer](docs/prompt-layer.md) — prompt templates and recipes
 - [Architecture](docs/architecture.md) — how the bridge works under the hood

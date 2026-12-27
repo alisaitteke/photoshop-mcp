@@ -2,6 +2,7 @@ import { ToolDefinition, ToolResult } from '../core/tool-registry.js';
 import { PhotoshopConnection } from '../platform/connection.js';
 import { PhotoshopAPIFactory } from '../api/photoshop-api.js';
 import { ExtendScriptSnippets } from '../api/extendscript.js';
+import { heavyScriptTimeoutMs } from '../platform/script-timeout.js';
 
 export function createImagePlacementTools(connection: PhotoshopConnection): ToolDefinition[] {
   return [
@@ -77,7 +78,7 @@ async function placeImage(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.placeImage(filePath, x, y);
-    const result = await api.executeScript(script);
+    const result = await api.executeScript(script, heavyScriptTimeoutMs());
 
     return {
       content: [
@@ -111,7 +112,7 @@ async function openImage(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.openImage(filePath);
-    const result = await api.executeScript(script);
+    const result = await api.executeScript(script, heavyScriptTimeoutMs());
 
     return {
       content: [

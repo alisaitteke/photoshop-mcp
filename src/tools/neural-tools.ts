@@ -6,6 +6,7 @@ import type { ToolDefinition, ToolResult } from '../core/tool-registry.js';
 import { resolvePhotoshopCapabilities } from '../platform/capabilities.js';
 import type { PhotoshopConnection } from '../platform/connection.js';
 import { invokeNeuralFilter, type NeuralFilterKind } from '../platform/uxp-bridge-client.js';
+import { withTargetDocumentActive } from './active-document.js';
 import { atomicFailure, atomicSuccess } from './atomic-shared.js';
 
 const FILTER_KINDS: NeuralFilterKind[] = [
@@ -103,7 +104,9 @@ async function runNeuralFilter(
       : {}),
   };
 
-  const result = await invokeNeuralFilter(filter, params);
+  const result = await withTargetDocumentActive(connection, () =>
+    invokeNeuralFilter(filter, params)
+  );
   if (!result.ok) {
     return atomicFailure({
       ok: false,

@@ -37,6 +37,7 @@ import { createTextTools } from '../tools/text-tools.js';
 import { createSelectionTools } from '../tools/selection-tools.js';
 import { createMaskTools } from '../tools/mask-tools.js';
 import { createActionTools } from '../tools/action-tools.js';
+import { createScriptJobTools } from '../tools/script-job-tools.js';
 import { createHistoryTools } from '../tools/history-tools.js';
 import { createLayerOrderingTools } from '../tools/layer-ordering-tools.js';
 import { createStateTools } from '../tools/state-tools.js';
@@ -48,6 +49,7 @@ import { createColorAdjustmentTools } from '../tools/color-adjustment-tools.js';
 import { createDataTools } from '../tools/data-tools.js';
 import { createStackTools } from '../tools/stack-tools.js';
 import { createExportTools } from '../tools/export-tools.js';
+import { createBatchTools } from '../tools/batch-tools.js';
 import { createArtboardTools } from '../tools/artboard-tools.js';
 import { createSessionTools } from '../tools/session-tools.js';
 import { ensureUxpBridgeServer } from '../platform/uxp-bridge-server.js';
@@ -132,6 +134,7 @@ export class PhotoshopMCPServer {
     this.registerToolDefinitions(createSelectionTools(connection));
     this.registerToolDefinitions(createMaskTools(connection));
     this.registerToolDefinitions(createActionTools(connection));
+    this.registerToolDefinitions(createScriptJobTools());
     this.registerToolDefinitions(createHistoryTools(connection));
     this.registerToolDefinitions(createLayerOrderingTools(connection));
     this.registerToolDefinitions(createStateTools(connection));
@@ -143,6 +146,7 @@ export class PhotoshopMCPServer {
     this.registerToolDefinitions(createStackTools(connection));
     this.registerToolDefinitions(createExportTools(connection));
     this.registerToolDefinitions(createArtboardTools(connection));
+    this.registerToolDefinitions(createBatchTools(connection));
     this.registerToolDefinitions(createRecipeTools(connection));
 
     this.logger.info(

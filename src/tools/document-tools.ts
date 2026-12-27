@@ -9,6 +9,7 @@ import {
   parseSnippetResult,
   runSnippet,
 } from './atomic-shared.js';
+import { heavyScriptTimeoutMs } from '../platform/script-timeout.js';
 
 export function createDocumentTools(connection: PhotoshopConnection): ToolDefinition[] {
   return [
@@ -160,7 +161,7 @@ export function createDocumentTools(connection: PhotoshopConnection): ToolDefini
           'Use when: the user is done with a file, or when cleaning up extra open tabs after photoshop_list_documents.\n' +
           'Do NOT use when: you only need to switch tabs — use photoshop_set_active_document.\n\n' +
           'Returns: confirmation that the document closed.\n' +
-          'Preconditions: target document is open. Side effects: closes that tab; save=true writes unsaved changes first.',
+          'Preconditions: target document is open. save=true needs a document that already has a file on disk; a never-saved document fails with invalid_arguments instead of opening the Save As dialog — call photoshop_save_document with a path, then close with save=false (that tool writes a copy, so the tab still counts as never saved). Side effects: closes that tab; save=true writes unsaved changes first.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -410,7 +411,7 @@ async function saveDocument(
       default:
         script = ExtendScriptSnippets.saveAsPSD(path);
     }
-    await api.executeScript(script);
+    await api.executeScript(script, heavyScriptTimeoutMs());
 
     return {
       content: [
@@ -444,7 +445,7 @@ async function closeDocument(
     const api = await apiFactory.createAPI();
 
     const script = ExtendScriptSnippets.closeDocument(save);
-    await api.executeScript(script);
+    await api.executeScript(script, heavyScriptTimeoutMs());
 
     return {
       content: [

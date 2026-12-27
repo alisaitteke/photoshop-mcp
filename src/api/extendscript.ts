@@ -356,6 +356,77 @@ function __mcp_readSelectionBounds(doc) {
 `;
 
 /**
+ * Pixel commands edit whichever channel is targeted. With a layer mask, a saved
+ * selection or the Quick Mask targeted they succeed and add a history state while
+ * the layer stays the same, so retarget first and check the outcome afterwards.
+ * Requires `helperFunctions` (cTID/sTID) in the enclosing script.
+ */
+export const MCP_PIXEL_EDIT_HELPERS = `
+function __mcp_targetsOtherChannel(doc) {
+  try {
+    var ref = new ActionReference();
+    ref.putEnumerated(cTID('Chnl'), cTID('Ordn'), cTID('Trgt'));
+    // -1 is the composite; masks, alphas and spot channels follow the components.
+    return executeActionGet(ref).getInteger(sTID('itemIndex')) > doc.componentChannels.length;
+  } catch (e) {
+    return false;
+  }
+}
+
+function __mcp_targetLayerPixels() {
+  var doc = app.activeDocument;
+  var quickMask = false;
+  try { quickMask = doc.quickMaskMode === true; } catch (eQuick) {}
+  if (quickMask) {
+    throw new Error('Photoshop is in Quick Mask mode, so this would edit the Quick Mask and not the layer. Leave Quick Mask mode and retry.');
+  }
+  if (!__mcp_targetsOtherChannel(doc)) return;
+  try { doc.activeChannels = doc.componentChannels; } catch (eTarget) {}
+  if (__mcp_targetsOtherChannel(doc)) {
+    throw new Error('A mask or alpha channel is targeted and the layer pixels could not be targeted instead. Click the layer thumbnail and retry.');
+  }
+}
+
+function __mcp_historyStateId() {
+  try {
+    var ref = new ActionReference();
+    ref.putEnumerated(cTID('HstS'), cTID('Ordn'), cTID('Trgt'));
+    return executeActionGet(ref).getInteger(sTID('ID'));
+  } catch (e) {
+    return null;
+  }
+}
+
+function __mcp_runRecorded(edit) {
+  var before = __mcp_historyStateId();
+  edit();
+  if (before !== null && __mcp_historyStateId() === before) {
+    throw new Error('Photoshop accepted the command but did not run it: no history state was recorded.');
+  }
+}
+
+function __mcp_visibleHistogram() {
+  try {
+    var channels = app.activeDocument.componentChannels;
+    var parts = [];
+    for (var i = 0; i < channels.length; i++) parts.push(channels[i].histogram.join(','));
+    return parts.join('|');
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Returns whether the visible pixels changed, or null when that cannot be read. */
+function __mcp_applyPixelEdit(edit) {
+  __mcp_targetLayerPixels();
+  var before = __mcp_visibleHistogram();
+  __mcp_runRecorded(edit);
+  var after = before === null ? null : __mcp_visibleHistogram();
+  return after === null ? null : before !== after;
+}
+`;
+
+/**
  * Shared guard for filter snippets that require a raster (non-background) layer.
  */
 const filterLayerHelpers = `
@@ -917,7 +988,7 @@ function __mcp_makeLayerMaskAtChannel(maskMode) {
 
 function __mcp_selectLayerMaskChannel() {
   var selRef = new ActionReference();
-  selRef.putEnumerated(cTID('Chnl'), cTID('Ordn'), cTID('Trgt'));
+  selRef.putEnumerated(cTID('Chnl'), cTID('Chnl'), cTID('Msk '));
   var selDesc = new ActionDescriptor();
   selDesc.putReference(cTID('null'), selRef);
   selDesc.putBoolean(cTID('MkVs'), true);
@@ -1387,6 +1458,18 @@ export const ExtendScriptSnippets = {
       throw new Error('No active document');
     }
     var doc = app.activeDocument;
+    ${
+      save
+        ? `// A never-saved document has no file; SAVECHANGES would open the
+    // Save As dialog, which DialogModes.NO does not suppress and no script
+    // can dismiss (#117).
+    var hasFile = false;
+    try { hasFile = !!doc.fullName; } catch (eNoFile) {}
+    if (!hasFile) {
+      throw new Error('document_not_saved: this document has never been saved, so save=true would open the Save As dialog and block Photoshop. To keep the work, call photoshop_save_document with a path; then close with save=false.');
+    }`
+        : ''
+    }
     doc.close(${save ? 'SaveOptions.SAVECHANGES' : 'SaveOptions.DONOTSAVECHANGES'});
     return { closed: true };
   `,
@@ -1436,9 +1519,12 @@ export const ExtendScriptSnippets = {
    * Background / fully-locked layers cannot be filled, so fail clearly.
    */
   fillLayer: (red: number, green: number, blue: number) => `
+    ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
+    __mcp_targetLayerPixels();
     var doc = app.activeDocument;
     var layer = doc.activeLayer;
 
@@ -1470,12 +1556,13 @@ export const ExtendScriptSnippets = {
     if (!hadSelection) {
       doc.selection.selectAll();
     }
-    doc.selection.fill(color);
+    var visibleChange = __mcp_applyPixelEdit(function () { doc.selection.fill(color); });
     if (!hadSelection) {
       doc.selection.deselect();
     }
 
     return {
+      visible_change: visibleChange,
       filled: true,
       rasterized: rasterized,
       layerName: layer.name,
@@ -1504,9 +1591,11 @@ export const ExtendScriptSnippets = {
     }[direction];
     return `
     ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
+    __mcp_targetLayerPixels();
     var doc = app.activeDocument;
     var layer = doc.activeLayer;
     if (!layer) throw new Error('No active layer');
@@ -1587,13 +1676,14 @@ export const ExtendScriptSnippets = {
     gradDesc.putList(cTID('Trns'), xferList);
 
     args.putObject(cTID('Grad'), cTID('Grdn'), gradDesc);
-    executeAction(cTID('Grdn'), args, DialogModes.NO);
+    var visibleChange = __mcp_applyPixelEdit(function () { executeAction(cTID('Grdn'), args, DialogModes.NO); });
 
     if (!hadSelection) {
       try { doc.selection.deselect(); } catch (eDeselect) {}
     }
 
     return {
+      visible_change: visibleChange,
       filled: true,
       layerName: layer.name,
       direction: '${direction}',
@@ -1621,57 +1711,6 @@ export const ExtendScriptSnippets = {
       width: doc.width.as('px'), 
       height: doc.height.as('px') 
     };
-  `,
-
-  /**
-   * Get all layer names
-   */
-  getLayerNames: () => `
-    ${helperFunctions}
-    ${artboardHelpers}
-    ${getContextInfo}
-    
-    if (app.documents.length === 0) {
-      throw new Error('No active document');
-    }
-    var doc = app.activeDocument;
-    var layers = [];
-    function collectLayers(container) {
-      for (var i = 0; i < container.layers.length; i++) {
-        var layer = container.layers[i];
-        try {
-          var entry = {
-            name: layer.name,
-            kind: String(layer.kind),
-            visible: layer.visible,
-            opacity: layer.opacity,
-            blendMode: String(layer.blendMode),
-            is_artboard: false
-          };
-          try {
-            if (layer.typename === 'LayerSet') {
-              entry.is_artboard = __mcp_isArtboardId(layer.id);
-            }
-          } catch (eAb) {}
-          layers.push(entry);
-        } catch (e) {
-          var layerName = 'layer_' + layers.length;
-          try { layerName = layer.name; } catch (e2) {}
-          layers.push({ name: layerName, error: e.message || String(e) });
-        }
-        if (layer.typename === 'LayerSet') {
-          collectLayers(layer);
-        }
-      }
-    }
-    collectLayers(doc);
-    
-    var result = {
-      layerCount: layers.length,
-      layers: layers,
-      context: getContextInfo()
-    };
-    return result;
   `,
 
   /**
@@ -2027,11 +2066,13 @@ export const ExtendScriptSnippets = {
    * Merge visible layers
    */
   mergeVisibleLayers: () => `
+    ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
     var doc = app.activeDocument;
-    doc.mergeVisibleLayers();
+    __mcp_runRecorded(function () { doc.mergeVisibleLayers(); });
     
     return { 
       merged: true
@@ -2057,11 +2098,14 @@ export const ExtendScriptSnippets = {
    * Apply Gaussian Blur filter
    */
   applyGaussianBlur: (radius: number) => `
+    ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
     ${getContextInfo}
     
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
+    __mcp_targetLayerPixels();
     var layer = app.activeDocument.activeLayer;
     var wasRasterized = false;
     
@@ -2075,9 +2119,10 @@ export const ExtendScriptSnippets = {
       throw new Error('Can only apply filters to normal (raster) layers. Layer kind: ' + layer.kind);
     }
     
-    layer.applyGaussianBlur(${radius});
+    var visibleChange = __mcp_applyPixelEdit(function () { layer.applyGaussianBlur(${radius}); });
     
     var result = { 
+      visible_change: visibleChange,
       applied: true,
       filter: 'Gaussian Blur',
       radius: ${radius},
@@ -2091,9 +2136,12 @@ export const ExtendScriptSnippets = {
    * Apply Unsharp Mask (sharpen)
    */
   applyUnsharpMask: (amount: number, radius: number, threshold: number) => `
+    ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
+    __mcp_targetLayerPixels();
     var layer = app.activeDocument.activeLayer;
     
     // Auto-rasterize if needed
@@ -2105,9 +2153,10 @@ export const ExtendScriptSnippets = {
       throw new Error('Can only apply filters to normal (raster) layers');
     }
     
-    layer.applyUnSharpMask(${amount}, ${radius}, ${threshold});
+    var visibleChange = __mcp_applyPixelEdit(function () { layer.applyUnSharpMask(${amount}, ${radius}, ${threshold}); });
     
     return { 
+      visible_change: visibleChange,
       filter: 'Unsharp Mask',
       amount: ${amount},
       radius: ${radius},
@@ -2119,9 +2168,12 @@ export const ExtendScriptSnippets = {
    * Apply Add Noise filter
    */
   applyAddNoise: (amount: number, distribution: string, monochromatic: boolean) => `
+    ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
+    __mcp_targetLayerPixels();
     var layer = app.activeDocument.activeLayer;
     
     // Auto-rasterize if needed
@@ -2134,9 +2186,10 @@ export const ExtendScriptSnippets = {
     }
     
     var distEnum = NoiseDistribution.${distribution};
-    layer.applyAddNoise(${amount}, distEnum, ${monochromatic});
+    var visibleChange = __mcp_applyPixelEdit(function () { layer.applyAddNoise(${amount}, distEnum, ${monochromatic}); });
     
     return { 
+      visible_change: visibleChange,
       filter: 'Add Noise',
       amount: ${amount},
       distribution: '${distribution}',
@@ -2148,9 +2201,12 @@ export const ExtendScriptSnippets = {
    * Apply Motion Blur filter
    */
   applyMotionBlur: (angle: number, radius: number) => `
+    ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
+    __mcp_targetLayerPixels();
     var layer = app.activeDocument.activeLayer;
     
     // Auto-rasterize if needed
@@ -2162,9 +2218,10 @@ export const ExtendScriptSnippets = {
       throw new Error('Can only apply filters to normal (raster) layers');
     }
     
-    layer.applyMotionBlur(${angle}, ${radius});
+    var visibleChange = __mcp_applyPixelEdit(function () { layer.applyMotionBlur(${angle}, ${radius}); });
     
     return { 
+      visible_change: visibleChange,
       filter: 'Motion Blur',
       angle: ${angle},
       radius: ${radius}
@@ -2178,12 +2235,14 @@ export const ExtendScriptSnippets = {
    */
   applyHighPass: (radius: number) => `
     ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
     ${getContextInfo}
     ${filterLayerHelpers}
 
     if (app.documents.length === 0) {
       return { ok: false, code: 'no_document', message: 'No active document' };
     }
+    __mcp_targetLayerPixels();
 
     var layer = app.activeDocument.activeLayer;
     var layerErr = __mcp_requireFilterableLayer(layer);
@@ -2192,7 +2251,7 @@ export const ExtendScriptSnippets = {
     try {
       var desc = new ActionDescriptor();
       desc.putUnitDouble(cTID('Rds '), cTID('#Pxl'), ${radius});
-      executeAction(sTID('highPass'), desc, DialogModes.NO);
+      var visibleChange = __mcp_applyPixelEdit(function () { executeAction(sTID('highPass'), desc, DialogModes.NO); });
     } catch (eFilter) {
       return {
         ok: false,
@@ -2204,6 +2263,7 @@ export const ExtendScriptSnippets = {
 
     return {
       ok: true,
+      visible_change: visibleChange,
       filter: 'High Pass',
       radius: ${radius},
       context: getContextInfo()
@@ -2215,19 +2275,22 @@ export const ExtendScriptSnippets = {
    * @see https://theiviaxx.github.io/photoshop-docs/Photoshop/ArtLayer/applySmartBlur.html
    */
   applySmartBlur: (radius: number, threshold: number, mode: string, quality: string) => `
+    ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
     ${getContextInfo}
     ${filterLayerHelpers}
 
     if (app.documents.length === 0) {
       return { ok: false, code: 'no_document', message: 'No active document' };
     }
+    __mcp_targetLayerPixels();
 
     var layer = app.activeDocument.activeLayer;
     var layerErr = __mcp_requireFilterableLayer(layer);
     if (layerErr) return layerErr;
 
     try {
-      layer.applySmartBlur(${radius}, ${threshold}, SmartBlurQuality.${quality}, SmartBlurMode.${mode});
+      var visibleChange = __mcp_applyPixelEdit(function () { layer.applySmartBlur(${radius}, ${threshold}, SmartBlurQuality.${quality}, SmartBlurMode.${mode}); });
     } catch (eFilter) {
       return {
         ok: false,
@@ -2239,6 +2302,7 @@ export const ExtendScriptSnippets = {
 
     return {
       ok: true,
+      visible_change: visibleChange,
       filter: 'Smart Blur',
       radius: ${radius},
       threshold: ${threshold},
@@ -2252,9 +2316,12 @@ export const ExtendScriptSnippets = {
    * Adjust brightness and contrast
    */
   adjustBrightnessContrast: (brightness: number, contrast: number) => `
+    ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
+    __mcp_targetLayerPixels();
     var layer = app.activeDocument.activeLayer;
     
     // Auto-rasterize if needed
@@ -2262,9 +2329,10 @@ export const ExtendScriptSnippets = {
       layer.rasterize(RasterizeType.ENTIRELAYER);
     }
     
-    layer.adjustBrightnessContrast(${brightness}, ${contrast});
+    var visibleChange = __mcp_applyPixelEdit(function () { layer.adjustBrightnessContrast(${brightness}, ${contrast}); });
     
     return { 
+      visible_change: visibleChange,
       adjustment: 'Brightness/Contrast',
       brightness: ${brightness},
       contrast: ${contrast}
@@ -2281,10 +2349,12 @@ export const ExtendScriptSnippets = {
    */
   adjustHueSaturation: (hue: number, saturation: number, lightness: number) => `
     ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
 
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
+    __mcp_targetLayerPixels();
     var layer = app.activeDocument.activeLayer;
 
     if (layer.kind === LayerKind.TEXT || layer.kind === LayerKind.SMARTOBJECT) {
@@ -2314,23 +2384,26 @@ export const ExtendScriptSnippets = {
       executeAction(cTID('HStr'), desc, DialogModes.NO);
     }
 
-    try {
-      __runHueSatAction(${hue}, ${saturation}, ${lightness});
-    } catch (eHst2) {
-      var legacy = new ActionDescriptor();
-      legacy.putEnumerated(sTID('presetKind'), sTID('presetKindType'), sTID('presetKindCustom'));
-      legacy.putBoolean(cTID('Clrz'), false);
-      var legacyAdj = new ActionList();
-      var legacyItem = new ActionDescriptor();
-      legacyItem.putInteger(cTID('H   '), ${hue});
-      legacyItem.putInteger(cTID('Strt'), ${saturation});
-      legacyItem.putInteger(cTID('Lght'), ${lightness});
-      legacyAdj.putObject(cTID('Hsrt'), legacyItem);
-      legacy.putList(cTID('Adjs'), legacyAdj);
-      executeAction(cTID('HStr'), legacy, DialogModes.NO);
-    }
+    var visibleChange = __mcp_applyPixelEdit(function () {
+      try {
+        __runHueSatAction(${hue}, ${saturation}, ${lightness});
+      } catch (eHst2) {
+        var legacy = new ActionDescriptor();
+        legacy.putEnumerated(sTID('presetKind'), sTID('presetKindType'), sTID('presetKindCustom'));
+        legacy.putBoolean(cTID('Clrz'), false);
+        var legacyAdj = new ActionList();
+        var legacyItem = new ActionDescriptor();
+        legacyItem.putInteger(cTID('H   '), ${hue});
+        legacyItem.putInteger(cTID('Strt'), ${saturation});
+        legacyItem.putInteger(cTID('Lght'), ${lightness});
+        legacyAdj.putObject(cTID('Hsrt'), legacyItem);
+        legacy.putList(cTID('Adjs'), legacyAdj);
+        executeAction(cTID('HStr'), legacy, DialogModes.NO);
+      }
+    });
 
     return {
+      visible_change: visibleChange,
       adjustment: 'Hue/Saturation',
       hue: ${hue},
       saturation: ${saturation},
@@ -2342,9 +2415,12 @@ export const ExtendScriptSnippets = {
    * Auto levels adjustment
    */
   autoLevels: () => `
+    ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
+    __mcp_targetLayerPixels();
     var layer = app.activeDocument.activeLayer;
     
     // Auto-rasterize if needed
@@ -2352,9 +2428,10 @@ export const ExtendScriptSnippets = {
       layer.rasterize(RasterizeType.ENTIRELAYER);
     }
     
-    layer.autoLevels();
+    var visibleChange = __mcp_applyPixelEdit(function () { layer.autoLevels(); });
     
     return { 
+      visible_change: visibleChange,
       adjustment: 'Auto Levels'
     };
   `,
@@ -2363,9 +2440,12 @@ export const ExtendScriptSnippets = {
    * Auto contrast adjustment
    */
   autoContrast: () => `
+    ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
+    __mcp_targetLayerPixels();
     var layer = app.activeDocument.activeLayer;
     
     // Auto-rasterize if needed
@@ -2373,9 +2453,10 @@ export const ExtendScriptSnippets = {
       layer.rasterize(RasterizeType.ENTIRELAYER);
     }
     
-    layer.autoContrast();
+    var visibleChange = __mcp_applyPixelEdit(function () { layer.autoContrast(); });
     
     return { 
+      visible_change: visibleChange,
       adjustment: 'Auto Contrast'
     };
   `,
@@ -2407,10 +2488,12 @@ export const ExtendScriptSnippets = {
    */
   desaturate: () => `
     ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
 
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
+    __mcp_targetLayerPixels();
     var layer = app.activeDocument.activeLayer;
 
     if (layer.blendMode !== BlendMode.NORMAL) {
@@ -2425,28 +2508,31 @@ export const ExtendScriptSnippets = {
       try { layer.rasterize(RasterizeType.ENTIRELAYER); } catch (eRaster) {}
     }
 
-    try {
-      layer.desaturate();
-    } catch (eDom) {
+    var visibleChange = __mcp_applyPixelEdit(function () {
       try {
-        executeAction(sTID('desaturate'), undefined, DialogModes.NO);
-      } catch (eAction) {
-        var desc = new ActionDescriptor();
-        desc.putEnumerated(sTID('presetKind'), sTID('presetKindType'), sTID('presetKindCustom'));
-        desc.putBoolean(cTID('Clrz'), false);
-        var adjustments = new ActionList();
-        var adjustment = new ActionDescriptor();
-        adjustment.putEnumerated(cTID('Chnl'), cTID('Chnl'), cTID('Cmps'));
-        adjustment.putInteger(cTID('H   '), 0);
-        adjustment.putInteger(cTID('Strt'), -100);
-        adjustment.putInteger(cTID('Lght'), 0);
-        adjustments.putObject(cTID('Hst2'), adjustment);
-        desc.putList(cTID('Adjs'), adjustments);
-        executeAction(cTID('HStr'), desc, DialogModes.NO);
+        layer.desaturate();
+      } catch (eDom) {
+        try {
+          executeAction(sTID('desaturate'), undefined, DialogModes.NO);
+        } catch (eAction) {
+          var desc = new ActionDescriptor();
+          desc.putEnumerated(sTID('presetKind'), sTID('presetKindType'), sTID('presetKindCustom'));
+          desc.putBoolean(cTID('Clrz'), false);
+          var adjustments = new ActionList();
+          var adjustment = new ActionDescriptor();
+          adjustment.putEnumerated(cTID('Chnl'), cTID('Chnl'), cTID('Cmps'));
+          adjustment.putInteger(cTID('H   '), 0);
+          adjustment.putInteger(cTID('Strt'), -100);
+          adjustment.putInteger(cTID('Lght'), 0);
+          adjustments.putObject(cTID('Hst2'), adjustment);
+          desc.putList(cTID('Adjs'), adjustments);
+          executeAction(cTID('HStr'), desc, DialogModes.NO);
+        }
       }
-    }
+    });
 
     return {
+      visible_change: visibleChange,
       adjustment: 'Desaturate'
     };
   `,
@@ -2455,9 +2541,12 @@ export const ExtendScriptSnippets = {
    * Invert colors
    */
   invert: () => `
+    ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
+    __mcp_targetLayerPixels();
     var layer = app.activeDocument.activeLayer;
     
     // Auto-rasterize if needed
@@ -2465,9 +2554,10 @@ export const ExtendScriptSnippets = {
       layer.rasterize(RasterizeType.ENTIRELAYER);
     }
     
-    layer.invert();
+    var visibleChange = __mcp_applyPixelEdit(function () { layer.invert(); });
     
     return { 
+      visible_change: visibleChange,
       adjustment: 'Invert'
     };
   `,
@@ -2874,6 +2964,8 @@ export const ExtendScriptSnippets = {
       try { replaceMode = SelectionType.REPLACE; } catch (eEnum) {}
       doc.selection.store(chan, replaceMode);
     }
+    // A new channel stays targeted and hides the composite, so later edits would land in it.
+    try { doc.activeChannels = doc.componentChannels; } catch (eTarget) {}
 
     return {
       ok: true,
@@ -3006,10 +3098,12 @@ export const ExtendScriptSnippets = {
    */
   contentAwareFill: () => `
     ${helperFunctions}
+    ${MCP_PIXEL_EDIT_HELPERS}
 
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
+    __mcp_targetLayerPixels();
 
     var doc = app.activeDocument;
     var hasSel = false;
@@ -3022,10 +3116,11 @@ export const ExtendScriptSnippets = {
 
     var desc = new ActionDescriptor();
     desc.putEnumerated(sTID('using'), sTID('fillContents'), sTID('contentAware'));
-    executeAction(sTID('fill'), desc, DialogModes.NO);
+    var visibleChange = __mcp_applyPixelEdit(function () { executeAction(sTID('fill'), desc, DialogModes.NO); });
     doc.selection.deselect();
 
     return {
+      visible_change: visibleChange,
       filled: true
     };
   `,
@@ -3131,14 +3226,14 @@ export const ExtendScriptSnippets = {
    */
   deleteLayerMask: () => `
     ${helperFunctions}
+    ${MCP_LAYER_MASK_HELPERS}
 
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
 
-    var layer = app.activeDocument.activeLayer;
-    if (!layer.hasLayerMask) {
-      return { maskDeleted: false, message: 'Layer has no mask' };
+    if (!__mcp_hasLayerMaskAM()) {
+      throw new Error('Active layer has no layer mask');
     }
 
     var desc = new ActionDescriptor();
@@ -3275,14 +3370,18 @@ export const ExtendScriptSnippets = {
    */
   applyLayerMask: () => `
     ${helperFunctions}
+    ${MCP_LAYER_MASK_HELPERS}
 
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
+    if (!__mcp_hasLayerMaskAM()) {
+      throw new Error('Active layer has no layer mask');
+    }
 
     var desc = new ActionDescriptor();
     var ref = new ActionReference();
-    ref.putEnumerated(sTID('channel'), sTID('ordinal'), sTID('targetEnum'));
+    ref.putEnumerated(sTID('channel'), sTID('channel'), sTID('mask'));
     desc.putReference(sTID('null'), ref);
     desc.putBoolean(sTID('apply'), true);
     try {

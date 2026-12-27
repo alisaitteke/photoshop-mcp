@@ -2,7 +2,8 @@ import { ToolDefinition, ToolResult } from '../../core/tool-registry.js';
 import { resolvePhotoshopCapabilities } from '../../platform/capabilities.js';
 import { PhotoshopConnection } from '../../platform/connection.js';
 import { invokeNeuralFilter } from '../../platform/uxp-bridge-client.js';
-import { executeRecipe } from './_shared.js';
+import { withTargetDocumentActive } from '../active-document.js';
+import { executeRecipe, heavyScriptTimeoutMs } from './_shared.js';
 
 const TOOL_NAME = 'photoshop_recipe_enhance_portrait';
 
@@ -92,10 +93,12 @@ async function runEnhancePortrait(
         isError: true,
       };
     }
-    const neural = await invokeNeuralFilter('skin_smoothing', {
-      smoothness: intensity === 'high' ? 70 : intensity === 'low' ? 30 : 50,
-      blur: intensity === 'high' ? 60 : intensity === 'low' ? 25 : 40,
-    });
+    const neural = await withTargetDocumentActive(connection, () =>
+      invokeNeuralFilter('skin_smoothing', {
+        smoothness: intensity === 'high' ? 70 : intensity === 'low' ? 30 : 50,
+        blur: intensity === 'high' ? 60 : intensity === 'low' ? 25 : 40,
+      })
+    );
     if (!neural.ok) {
       return {
         content: [
@@ -173,7 +176,7 @@ async function runEnhancePortrait(
     };
   `;
 
-  return executeRecipe(connection, 'Enhance Portrait', body);
+  return executeRecipe(connection, 'Enhance Portrait', body, heavyScriptTimeoutMs());
 }
 
 function parseIntensity(raw: unknown): Intensity {

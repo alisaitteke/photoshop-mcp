@@ -4,18 +4,25 @@ Common issues when connecting to or scripting Photoshop through the MCP server.
 
 ← Back to [README](../README.md)
 
-### "Photoshop not found"
+### "Photoshop not found" (`photoshop_not_detected`)
 
-1. Make sure Photoshop is installed in the default location
-2. Or set `PHOTOSHOP_PATH` environment variable to custom installation path
+Every tool detects Photoshop on its first call, so no `photoshop_ping` is needed first. Detection never launches Photoshop. When no install is found, tools return `photoshop_not_detected`.
+
+1. Start Photoshop, then call `photoshop_ping`. On Windows a running Photoshop is found on any drive.
+2. Without `PHOTOSHOP_PATH`, the server looks in:
+   - macOS: Spotlight, then `/Applications/Adobe Photoshop <year>` from next year's release back to 2012.
+   - Windows: the running `Photoshop.exe`, then every Photoshop version in the registry (newest first, Beta last), App Paths and the COM registrations, then `Program Files\Adobe\Adobe Photoshop <year>` from next year's release back to 2012, then Photoshop folders in `Program Files`, `Adobe` and the root of every fixed drive.
+3. For any other location, set `PHOTOSHOP_PATH` to the app (macOS: the `.app` bundle; Windows: `Photoshop.exe`) and restart the MCP server. A `PHOTOSHOP_PATH` that does not point at Photoshop is logged as a warning, and detection falls back to the locations above.
 
 ```json
 {
   "env": {
-    "PHOTOSHOP_PATH": "C:\\Custom\\Path\\Adobe Photoshop 2025\\Photoshop.exe"
+    "PHOTOSHOP_PATH": "D:\\Apps\\Adobe Photoshop 2026\\Photoshop.exe"
   }
 }
 ```
+
+A successful detect is cached for 24 hours in `~/.photoshop-mcp/photoshop-detect-cache.json` (`PHOTOSHOP_PATH` bypasses the cache). If the cached app can no longer be resolved or launched, the server forgets it, detects again and retries the call once.
 
 ### "Failed to connect to Photoshop"
 
@@ -24,6 +31,14 @@ The second line of the ping result says why:
 1. **Photoshop is not running** — open it and ping again. Ping never launches Photoshop.
 2. **Photoshop was not found** — set `PHOTOSHOP_PATH` (macOS: the `.app` bundle; Windows: `Photoshop.exe`).
 3. On Windows, verify COM automation is not blocked by security settings.
+
+#### Windows: `photoshop_unreachable`
+
+Windows could not create the Photoshop COM object. The message lists the COM names that were tried.
+
+1. Close Photoshop, run it once as Administrator so it registers again, close it, then open it normally.
+2. Check it outside the MCP server in PowerShell: `New-Object -ComObject Photoshop.Application`. If that fails too, repair or reinstall Photoshop.
+3. With several versions installed, scripts go to the one that is running. To pin one, set `PHOTOSHOP_PATH` to its `Photoshop.exe`.
 
 ### macOS: Apple-event errors
 
@@ -36,9 +51,12 @@ The second line of the ping result says why:
 ### "Script execution timeout"
 
 - Default budget is 30 seconds (`extendscript_timeout`)
-- Pass `timeout_ms` on `photoshop_execute_script` (max 600000)
+- `photoshop_execute_script` timeouts carry a `job_id`. The script may still be running, so do not send it again; call `photoshop_get_script_job` with that id to get its progress and result
+- For long scripts pass `background: true`, or `timeout_ms` (max 600000)
 - Or set env `PHOTOSHOP_SCRIPT_TIMEOUT` (milliseconds) as the new default
-- Batch recipes (watermark, CSV cards, mockup replace, social variants, datasets, image stack, carousel split, artboard export) already use 600s
+- Batch recipes (watermark, CSV cards, mockup replace, social variants, datasets, image stack, carousel split, artboard export, `photoshop_batch_process_images`, `photoshop_export_layers`) already use 600s
+- Pixel-heavy tools (remove background and other recipes, Select Subject, filters, open/place, save/export, crop/resize, preview) use 180s, or `PHOTOSHOP_SCRIPT_TIMEOUT` when that is higher
+- Recorded actions (`photoshop_play_action`) use 600s
 - Generative tools use 120s
 - MCP abort does **not** stop JSX already running in Photoshop. After a timeout, ping until it succeeds before firing more tools — immediately retrying `get_state` just waits another 30s on a busy app.
 - If the OS drive (Photoshop's default scratch disk) has under 10 GB free, the same timeout is `scratch_disk_full`. Free space and restart Photoshop. Ping keeps timing out while the scratch-disk dialog is up.
@@ -46,10 +64,24 @@ The second line of the ping result says why:
 
 ```javascript
 photoshop_execute_script({
-  code: "/* long loop */ return { ok: true };",
-  timeout_ms: 180000
+  code: "for (var i = 0; i < 200; i++) { /* work */ mcpProgress(i + 1, 200); } return { ok: true };",
+  background: true
 })
+// → { details: { job_id: "3f9c0a1b2d4e", state: "queued" } }
+
+photoshop_get_script_job({ job_id: "3f9c0a1b2d4e", wait_ms: 20000 })
 ```
+
+### A dialog in Photoshop blocks every call
+
+Every script runs with `app.displayDialogs = DialogModes.NO`, but a few prompts still appear: the save prompt from a bare `doc.close()`, or Save As for `doc.save()` on a document that was never saved. While a dialog is open, Photoshop accepts no scripts, so every tool, including `photoshop_ping`, ends in `extendscript_timeout`. No script can close the dialog. Dismiss it in Photoshop, then ping again.
+
+- `photoshop_close_document` with `save: true` refuses a never-saved document (`invalid_arguments`) instead of opening Save As. Write the file with `photoshop_save_document`, then close with `save: false`: that tool saves a copy, so the open document still counts as never saved.
+- In `photoshop_execute_script`, always pass `SaveOptions` to `close()` and use `saveAs(file, options)` for new documents.
+
+### `photoshop_starting` (Error 52: I/O error)
+
+Photoshop is open but has not finished starting, so its scripting engine cannot load the script file yet. ExtendScript reports `Error 52: I/O error`. Wait a few seconds and call `photoshop_ping` again until it succeeds.
 
 ### Scratch disk full
 
@@ -67,6 +99,14 @@ Photoshop's `app.fonts` list is the fonts installed for the current user. Copyin
 2. `photoshop_list_fonts`, then set the `postScriptName` from the install result.
 
 Fredoka Bold is the named instance `Fredoka-Bold` inside the variable font `Fredoka[wdth,wght].ttf` (SIL Open Font License). Google Fonts does not ship a separate Bold file for the current Fredoka release.
+
+### Working in Photoshop while an agent uses it
+
+- Photoshop cannot be used while a script runs. It runs scripts on the same thread as its interface, and this server cannot change that. Clicks and shortcuts work again when the script ends. Batch recipes and generative tools take the longest, so start them when you do not need Photoshop.
+- To keep the agent off the document you are editing, have it pass `document_id`. Each call switches to that document and returns to yours when it ends, also after an error. The tab may flicker. Without `document_id`, tools edit the document in front.
+- A document that a tool opens, such as Smart Object contents, stays in front.
+- Neural Filters keep the target document in front until the filter ends, then return to yours.
+- On macOS, tool calls leave Photoshop in the background. Set `PHOTOSHOP_ACTIVATE=1` to bring it to the front.
 
 ### Every tool call returns `extendscript_timeout` (UXP bridge panel is loaded)
 
