@@ -116,6 +116,7 @@ export const TOOL_ANNOTATIONS: Record<string, PhotoshopToolAnnotations> = {
   photoshop_content_aware_fill: harm(false),
 
   photoshop_apply_gradient_mask: harm(false),
+  photoshop_refine_layer_mask: harm(false),
   photoshop_create_clipping_mask: edit(true),
   photoshop_release_clipping_mask: edit(true),
 

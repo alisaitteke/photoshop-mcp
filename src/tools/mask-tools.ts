@@ -1,7 +1,13 @@
 import { ToolDefinition, ToolResult } from '../core/tool-registry.js';
-import { ExtendScriptSnippets, type GradientMaskDirection } from '../api/extendscript.js';
+import {
+  ExtendScriptSnippets,
+  MCP_SMART_OBJECT_HELPERS,
+  type GradientMaskDirection,
+} from '../api/extendscript.js';
 import { PhotoshopConnection } from '../platform/connection.js';
-import { clampInt } from './recipes/_shared.js';
+import { jsStringLiteral } from '../utils/js-string.js';
+import { CUTOUT_HELPERS, NO_OUTSIDE_AREA_WARNING } from './recipes/cutout-helpers.js';
+import { clampInt, executeRecipe, heavyScriptTimeoutMs, toolFailure } from './recipes/_shared.js';
 import {
   atomicFailure,
   atomicFailureFromError,
@@ -128,6 +134,49 @@ export function createMaskTools(connection: PhotoshopConnection): ToolDefinition
     },
     {
       tool: {
+        name: 'photoshop_refine_layer_mask',
+        description:
+          'Clean up the edge of an existing layer mask: move the edge in or out, soften it, or bring back areas hidden inside the subject.\n\n' +
+          'Users often say: white halo around the cutout, tighten the edge, soften the cutout, the white inside the logo is gone, kenarda beyaz kalmış.\n\n' +
+          'Use when: a cutout already has a mask and only its edge or holes are wrong.\n' +
+          'Do NOT use when: the background is still there — use photoshop_recipe_remove_background, which takes the same options.\n\n' +
+          'Order: fill holes, move the edge, soften. A white halo usually needs edge_shift_px -1 or -2.\n' +
+          'Returns: JSON { ok, summary, details: { layer_name, edge_shift_px, feather_px, holes_filled, warnings? } }.\n' +
+          'Preconditions: active document; the layer has a layer mask. Side effects: changes mask pixels only, never the layer; one undo reverts everything. A second call moves the edge again.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            edge_shift_px: {
+              type: 'number',
+              description: 'Pixels to move the edge: negative hides more, positive reveals more (default 0)',
+              minimum: -20,
+              maximum: 20,
+              default: 0,
+            },
+            feather_px: {
+              type: 'number',
+              description: 'Edge softness in pixels (default 0)',
+              minimum: 0,
+              maximum: 20,
+              default: 0,
+            },
+            fill_holes: {
+              type: 'boolean',
+              description:
+                'Reveal hidden areas enclosed by the subject, such as white parts of a product. Also fills real openings such as a mug handle (default false)',
+              default: false,
+            },
+            layer_name: {
+              type: 'string',
+              description: 'Optional exact layer name (recursive search). Default: active layer.',
+            },
+          },
+        },
+      },
+      handler: async (args) => refineLayerMask(connection, args),
+    },
+    {
+      tool: {
         name: 'photoshop_create_clipping_mask',
         description:
           'Create a clipping mask on the active layer (or a named layer).\n\n' +
@@ -174,6 +223,75 @@ export function createMaskTools(connection: PhotoshopConnection): ToolDefinition
       handler: async (args) => releaseClippingMask(connection, args),
     },
   ];
+}
+
+async function refineLayerMask(
+  connection: PhotoshopConnection,
+  args: Record<string, unknown>
+): Promise<ToolResult> {
+  const shift = clampInt(args.edge_shift_px, -20, 20, 0);
+  const feather = clampInt(args.feather_px, 0, 20, 0);
+  const fillHoles = args.fill_holes === true;
+  const layerName = typeof args.layer_name === 'string' ? args.layer_name.trim() : '';
+  if (shift === 0 && feather === 0 && !fillHoles) {
+    return toolFailure({
+      ok: false,
+      code: 'invalid_arguments',
+      message: 'Nothing to do. Pass edge_shift_px, feather_px or fill_holes.',
+    });
+  }
+
+  const body = `
+    ${MCP_SMART_OBJECT_HELPERS}
+    ${CUTOUT_HELPERS}
+    app.displayDialogs = DialogModes.NO;
+    var doc = app.activeDocument;
+    var layerName = ${jsStringLiteral(layerName)};
+    var layer = layerName ? __mcp_findLayer(doc, layerName) : doc.activeLayer;
+    if (!layer) {
+      return { ok: false, code: 'layer_not_found', message: 'Layer not found: ' + layerName, suggested_next_tool: 'photoshop_get_layers' };
+    }
+    // Activating a layer reveals it, and a hidden layer rejects mask filters.
+    var wasVisible = layer.visible;
+    doc.activeLayer = layer;
+    if (!__mcp_hasLayerMaskAM()) {
+      if (layer.visible !== wasVisible) layer.visible = wasVisible;
+      return { ok: false, code: 'no_layer_mask', message: 'The layer "' + layer.name + '" has no layer mask to refine.', suggested_next_tool: 'photoshop_recipe_remove_background' };
+    }
+    var saved = null;
+    if (__mcp_hasSel(doc)) {
+      saved = doc.channels.add();
+      doc.selection.store(saved);
+      __mcp_targetPixels(doc);
+    }
+    var refined;
+    try {
+      if (!layer.visible) layer.visible = true;
+      refined = __mcp_refineMask(doc, ${shift}, ${feather}, ${fillHoles});
+    } finally {
+      if (layer.visible !== wasVisible) layer.visible = wasVisible;
+      if (saved) {
+        doc.selection.load(saved);
+        saved.remove();
+        __mcp_targetPixels(doc);
+      }
+    }
+    var details = {
+      layer_name: layer.name,
+      edge_shift_px: ${shift},
+      feather_px: ${feather},
+      holes_filled: refined.holes_filled
+    };
+    if (${fillHoles} && !refined.holes_filled) details.warnings = [${jsStringLiteral(NO_OUTSIDE_AREA_WARNING)}];
+    return {
+      ok: true,
+      summary: 'Refined the mask of "' + layer.name + '"',
+      undo_history_states_consumed: 1,
+      next_suggested_tool: 'photoshop_get_preview',
+      details: details
+    };
+  `;
+  return executeRecipe(connection, 'Refine Layer Mask', body, heavyScriptTimeoutMs());
 }
 
 async function createClippingMask(
