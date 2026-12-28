@@ -31,6 +31,7 @@ describe('photoshop_refine_layer_mask', () => {
     const body = await refine(ps, { edge_shift_px: -1, feather_px: 3, fill_holes: true });
     expect(ps.active.mask?.ops).toEqual([
       'fill holes expand 2',
+      'fill half-hidden holes',
       'Mnm 1',
       'GsnB 3',
     ]);
@@ -70,7 +71,7 @@ describe('photoshop_refine_layer_mask', () => {
   it('fills holes in the mask of a group', async () => {
     const ps = fakeCutout({ layer: { typename: 'LayerSet', mask: { from: 'hand', ops: [] } } });
     expect(await refine(ps, { fill_holes: true })).toMatchObject({ ok: true });
-    expect(ps.active.mask?.ops).toEqual(['fill holes expand 2']);
+    expect(ps.active.mask?.ops).toEqual(['fill holes expand 2', 'fill half-hidden holes']);
   });
 
   it('refines a layer in a hidden group and hides the group again', async () => {

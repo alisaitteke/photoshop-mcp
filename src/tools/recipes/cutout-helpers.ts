@@ -280,6 +280,15 @@ function __mcp_fillMaskHoles(doc) {
     doc.selection.expand(UnitValue(2, 'px'));
     __mcp_targetMask();
     __mcp_fillWhite();
+    // Photoshop leaves half-hidden smudges inside holes. The soft outer edge is just as
+    // half-hidden, but it is connected to the frame, so it stays.
+    doc.activeChannels = [scratch];
+    __mcp_wand('setd', 0, 0, 254, false, false);
+    __mcp_wand('SbtF', 0, 0, 254, false, true);
+    if (__mcp_hasSel(doc)) {
+      __mcp_targetMask();
+      __mcp_fillWhite();
+    }
     return true;
   } finally {
     __mcp_dropChannel(doc, scratch);

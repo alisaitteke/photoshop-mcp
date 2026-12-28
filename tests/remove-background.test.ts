@@ -44,7 +44,7 @@ describe('background removal edge options', () => {
   it('brings back enclosed areas that the native cutout removed', async () => {
     const ps = fakeCutout();
     await cut(ps, { enclosed_areas: 'keep' });
-    expect(ps.active.mask?.ops).toEqual(['fill holes expand 2']);
+    expect(ps.active.mask?.ops).toEqual(['fill holes expand 2', 'fill half-hidden holes']);
   });
 
   it('does not warn when there is nothing enclosed to keep', async () => {

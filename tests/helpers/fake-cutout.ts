@@ -326,7 +326,7 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
         return;
       }
       case 'SbtF':
-        selection = options.noHoles ? 'none' : 'holes';
+        selection = options.noHoles ? 'none' : values['Tlrn'] > 10 ? 'half-hidden holes' : 'holes';
         return;
       case 'AddT':
         selection = `${need()}+${wand(values['T   '], values['Cntg'])}`;
