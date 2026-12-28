@@ -281,6 +281,11 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
         activeLayer.mask = null;
         return;
       case 'make':
+        // Aimed at the layer instead of its mask channel, Photoshop saves an alpha channel.
+        if (!(values.at instanceof Reference && values.at.parts.includes('mask'))) {
+          channels.push(new Channel());
+          return;
+        }
         if (activeLayer.mask) throw new Error('The command "Make" is not currently available.');
         activeLayer.mask = { from: need(), ops: [] };
         selection = null;

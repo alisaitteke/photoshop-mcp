@@ -1,3 +1,85 @@
+import { clampInt } from './_shared.js';
+
+const METHODS = ['auto', 'uniform_background'] as const;
+const ENCLOSED_AREAS = ['auto', 'keep', 'remove'] as const;
+
+export interface CutoutOptions {
+  method: (typeof METHODS)[number];
+  edgeShiftPx: number;
+  featherPx: number;
+  enclosedAreas: (typeof ENCLOSED_AREAS)[number];
+  defringePx: number;
+  keepShadow: boolean;
+}
+
+/** JSON schema of the cutout options, shared by the recipe and the image batch. */
+export const CUTOUT_OPTION_SCHEMA = {
+  method: {
+    type: 'string',
+    enum: [...METHODS],
+    description:
+      "auto (default): Photoshop's Remove Background, then Select Subject. uniform_background: select the plain backdrop from the corners instead. Use it for products on plain white or grey when auto cuts into the product. A soft floor shadow then stays part of the cutout.",
+    default: 'auto',
+  },
+  edge_shift_px: {
+    type: 'number',
+    description:
+      'Pixels to move the edge: negative cuts tighter and hides a light halo, positive reveals more (default 0)',
+    minimum: -20,
+    maximum: 20,
+    default: 0,
+  },
+  feather_px: {
+    type: 'number',
+    description:
+      'Edge feather in pixels (0-20). 0 = hard edge (default for product shots), 1-3 = soft edge for portraits.',
+    minimum: 0,
+    maximum: 20,
+    default: 0,
+  },
+  enclosed_areas: {
+    type: 'string',
+    enum: [...ENCLOSED_AREAS],
+    description:
+      'Areas of the background colour inside the subject. keep: they stay visible, for white parts of a product; this also fills real openings such as a mug handle. remove: with uniform_background they are cut out too. auto (default): keep for uniform_background, otherwise whatever Photoshop decided.',
+    default: 'auto',
+  },
+  defringe_px: {
+    type: 'number',
+    description:
+      'Replace light or dark fringe colours along the edge, 1-3 px is typical (default 0 = off). Works on a rasterized copy named "<layer> (clean edge)"; the masked original stays hidden below it.',
+    minimum: 0,
+    maximum: 10,
+    default: 0,
+  },
+  keep_shadow: {
+    type: 'boolean',
+    description:
+      'Keep the shadow on a plain light background as a separate "Shadow" layer below the subject (default false). RGB documents only.',
+    default: false,
+  },
+} as const;
+
+/** Returns a message instead of options when a value is not one of the listed ones. */
+export function parseCutoutOptions(args: Record<string, unknown>): CutoutOptions | string {
+  const method = args.method ?? 'auto';
+  if (!METHODS.includes(method as CutoutOptions['method'])) {
+    return `method must be one of: ${METHODS.join(', ')}.`;
+  }
+  const enclosedAreas = args.enclosed_areas ?? 'auto';
+  if (!ENCLOSED_AREAS.includes(enclosedAreas as CutoutOptions['enclosedAreas'])) {
+    return `enclosed_areas must be one of: ${ENCLOSED_AREAS.join(', ')}.`;
+  }
+  return {
+    method: method as CutoutOptions['method'],
+    edgeShiftPx: clampInt(args.edge_shift_px, -20, 20, 0),
+    featherPx: clampInt(args.feather_px, 0, 20, 0),
+    enclosedAreas: enclosedAreas as CutoutOptions['enclosedAreas'],
+    defringePx: clampInt(args.defringe_px, 0, 10, 0),
+    keepShadow: args.keep_shadow === true,
+  };
+}
+
 /**
  * Layer mask edits shared by background removal and photoshop_refine_layer_mask.
  *
@@ -139,6 +221,91 @@ function __mcp_refineMask(doc, shiftPx, featherPx, fillHoles) {
     __mcp_targetPixels(doc);
   }
   return result;
+}
+
+function __mcp_deleteMask(applyFirst) {
+  var desc = new ActionDescriptor();
+  desc.putReference(cTID('null'), __mcp_maskRef());
+  desc.putBoolean(cTID('Aply'), applyFirst);
+  executeAction(cTID('Dlt '), desc, DialogModes.NO);
+}
+
+/** Defringe needs transparent pixels, so the mask is applied to a copy. */
+function __mcp_defringeCopy(doc, layer, widthPx) {
+  var copy = layer.duplicate();
+  try {
+    doc.activeLayer = copy;
+    if (copy.kind !== LayerKind.NORMAL) copy.rasterize(RasterizeType.ENTIRELAYER);
+    __mcp_deleteMask(true);
+    var desc = new ActionDescriptor();
+    desc.putUnitDouble(cTID('Wdth'), cTID('#Pxl'), widthPx);
+    executeAction(cTID('Dfrg'), desc, DialogModes.NO);
+    copy.name = layer.name + ' (clean edge)';
+  } catch (eDefringe) {
+    copy.remove();
+    doc.activeLayer = layer;
+    throw eDefringe;
+  }
+  layer.visible = false;
+  return copy;
+}
+
+/** Stores how much darker each pixel is than the background. Call before the cutout. */
+function __mcp_storeDarkness(doc, backgroundLuminance) {
+  var composite = new ActionReference();
+  composite.putEnumerated(cTID('Chnl'), cTID('Chnl'), sTID('RGB'));
+  var desc = new ActionDescriptor();
+  desc.putReference(cTID('null'), __mcp_selectionRef());
+  desc.putReference(cTID('T   '), composite);
+  executeAction(cTID('setd'), desc, DialogModes.NO);
+  doc.selection.invert();
+  var darkness = doc.channels.add();
+  try {
+    darkness.name = 'mcp-shadow';
+    doc.selection.store(darkness);
+    __mcp_deselect(doc);
+    doc.activeChannels = [darkness];
+    // The margin drops background noise. Photoshop has no DOM levels for masks, only for channels.
+    var floor = Math.min(200, Math.round(255 - backgroundLuminance) + 6);
+    doc.activeLayer.adjustLevels(floor, 255, 1, 0, 255);
+  } catch (eDarkness) {
+    darkness.remove();
+    throw eDarkness;
+  } finally {
+    __mcp_deselect(doc);
+    __mcp_targetPixels(doc);
+  }
+  return darkness;
+}
+
+/** Black layer below the subject whose mask is the stored darkness minus the subject. */
+function __mcp_makeShadowLayer(doc, layer, darkness) {
+  var black = new SolidColor();
+  black.rgb.red = 0;
+  black.rgb.green = 0;
+  black.rgb.blue = 0;
+  __mcp_selectMaskShape();
+  doc.activeChannels = [darkness];
+  doc.selection.fill(black);
+  __mcp_deselect(doc);
+  __mcp_targetPixels(doc);
+
+  var shadow = doc.artLayers.add();
+  try {
+    shadow.name = 'Shadow';
+    shadow.move(layer, ElementPlacement.PLACEAFTER);
+    doc.activeLayer = shadow;
+    doc.selection.selectAll();
+    doc.selection.fill(black);
+    doc.selection.load(darkness);
+    __mcp_makeLayerMaskAtChannel('revealSelection');
+  } catch (eShadow) {
+    shadow.remove();
+    throw eShadow;
+  } finally {
+    __mcp_deselect(doc);
+    doc.activeLayer = layer;
+  }
 }
 `;
 

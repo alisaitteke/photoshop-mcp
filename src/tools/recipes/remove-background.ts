@@ -1,6 +1,13 @@
 import { ToolDefinition, ToolResult } from '../../core/tool-registry.js';
 import { PhotoshopConnection } from '../../platform/connection.js';
-import { clampInt, executeRecipe, heavyScriptTimeoutMs } from './_shared.js';
+import { jsStringLiteral } from '../../utils/js-string.js';
+import { executeRecipe, heavyScriptTimeoutMs, toolFailure } from './_shared.js';
+import {
+  CUTOUT_HELPERS,
+  CUTOUT_OPTION_SCHEMA,
+  NO_OUTSIDE_AREA_WARNING,
+  parseCutoutOptions,
+} from './cutout-helpers.js';
 
 const TOOL_NAME = 'photoshop_recipe_remove_background';
 
@@ -14,34 +21,15 @@ export function bindRemoveBackground(connection: PhotoshopConnection): ToolDefin
         'Use when: the user wants the background gone. Hair, busy interiors, product shots — still this tool.\n' +
         'Do NOT rasterize, duplicate, hide layers, select_subject, create_layer_mask, or execute_script instead of this recipe.\n' +
         '\n' +
-        'Returns: { ok, summary, undo_history_states_consumed, details.method = remove_background | remove_layer_background | select_subject | color_range_fallback }.\n' +
+        'Edge options for the same call: "white halo" → edge_shift_px -1 or defringe_px 2; "the white inside my logo disappeared" → enclosed_areas keep; "keep the shadow" → keep_shadow true; plain white or grey backdrop cut badly → method uniform_background. To fix the edge of a cutout that already exists, use photoshop_refine_layer_mask.\n' +
+        '\n' +
+        'Returns: { ok, summary, undo_history_states_consumed, details: { method = remove_background | remove_layer_background | select_subject | uniform_background | color_range_fallback, layer_name, feather_px, edge_shift_px, defringe_px, shadow?, warnings? } }. warnings names every option that could not be applied; the cutout itself still stands.\n' +
         '\n' +
         'Preconditions: an active document. Native Remove Background needs a current Photoshop; Select Subject fallback needs PS ≥ 23.\n' +
-        'Side effects: may unlock/rename the Background layer; attaches a pixel mask; no pixels destroyed; one undo reverts everything.',
+        'Side effects: may unlock/rename the Background layer; attaches a pixel mask and replaces an existing one; no pixels destroyed; one undo reverts everything.',
       inputSchema: {
         type: 'object',
-        properties: {
-          feather_px: {
-            type: 'number',
-            description:
-              'Edge feather in pixels (0-20). 0 = hard edge (default for product shots), 1-3 = soft edge for portraits.',
-            minimum: 0,
-            maximum: 20,
-            default: 0,
-          },
-          keep_shadow: {
-            type: 'boolean',
-            description:
-              'Reserved for a future iteration; currently recorded in the response but no shadow layer is created yet.',
-            default: false,
-          },
-          use_generative: {
-            type: 'boolean',
-            description:
-              'After masking, run generative edge cleanup on inverted background selection (default false)',
-            default: false,
-          },
-        },
+        properties: { ...CUTOUT_OPTION_SCHEMA },
       },
     },
     handler: async (args) => runRemoveBackground(connection, args),
@@ -52,30 +40,21 @@ async function runRemoveBackground(
   connection: PhotoshopConnection,
   args: Record<string, unknown>
 ): Promise<ToolResult> {
-  const feather = clampInt(args.feather_px, 0, 20, 0);
-  const keepShadow = args.keep_shadow === true;
+  const options = parseCutoutOptions(args);
+  if (typeof options === 'string') {
+    return toolFailure({ ok: false, code: 'invalid_arguments', message: options });
+  }
+  const { method, edgeShiftPx, featherPx, enclosedAreas, defringePx, keepShadow } = options;
 
   await connection.ping().catch(() => undefined);
 
   const body = `
+    ${CUTOUT_HELPERS}
+    app.displayDialogs = DialogModes.NO;
     var doc = app.activeDocument;
     var layer = doc.activeLayer;
     var convertedBackground = false;
-    if (layer.isBackgroundLayer) {
-      try {
-        var previousName = String(layer.name);
-        layer.isBackgroundLayer = false;
-        convertedBackground = true;
-        layer = doc.activeLayer;
-        if (previousName === 'Background' || layer.name === 'Background' || layer.name === 'Layer 0') {
-          layer.name = 'Subject';
-        }
-      } catch (eBg) {
-        return { ok: false, code: 'no_active_layer', message: 'Could not unlock the Background layer.', suggested_next_tool: 'photoshop_get_state' };
-      }
-    }
-
-    app.displayDialogs = DialogModes.NO;
+    var warnings = [];
 
     function __mcp_sampleRgb(x, y) {
       var sampler = doc.colorSamplers.add([UnitValue(x, 'px'), UnitValue(y, 'px')]);
@@ -92,7 +71,7 @@ async function runRemoveBackground(
       var h = doc.height.as('px');
       var inset = 5;
       if (w < inset * 2 || h < inset * 2) {
-        return { uniform: false, highKey: false, samples: [] };
+        return { plain: false, uniform: false, highKey: false, luminance: 0, samples: [] };
       }
       var pts = [[inset, inset], [w - inset, inset], [inset, h - inset], [w - inset, h - inset]];
       var samples = [];
@@ -101,7 +80,7 @@ async function runRemoveBackground(
           samples.push(__mcp_sampleRgb(pts[i][0], pts[i][1]));
         }
       } catch (eSample) {
-        return { uniform: false, highKey: false, samples: samples };
+        return { plain: false, uniform: false, highKey: false, luminance: 0, samples: samples };
       }
       var maxDelta = 0;
       var avgL = 0;
@@ -116,11 +95,13 @@ async function runRemoveBackground(
         }
       }
       avgL = avgL / samples.length;
-      return { uniform: maxDelta <= 18 && chroma <= 12, highKey: avgL >= 230, samples: samples };
-    }
-
-    function __mcp_hasSel() {
-      try { return doc.selection.bounds != null; } catch (e) { return false; }
+      return {
+        plain: maxDelta <= 18,
+        uniform: maxDelta <= 18 && chroma <= 12,
+        highKey: avgL >= 230,
+        luminance: avgL,
+        samples: samples
+      };
     }
 
     function __mcp_selectionLooksLoose() {
@@ -169,10 +150,30 @@ async function runRemoveBackground(
         r += samples[i].r; g += samples[i].g; b += samples[i].b;
       }
       r = r / samples.length; g = g / samples.length; b = b / samples.length;
-      try { doc.selection.deselect(); } catch (eD) {}
+      __mcp_deselect(doc);
       __mcp_colorRangeFromRgb(r, g, b, 48);
       doc.selection.invert();
-      return __mcp_hasSel();
+      return __mcp_hasSel(doc);
+    }
+
+    /** Selects the subject by the backdrop around it. Returns the method used, or null. */
+    function __mcp_selectAgainstPlainBackground(samples) {
+      try {
+        if ('${enclosedAreas}' === 'remove') {
+          return __mcp_tryColorRange(samples) ? 'color_range_fallback' : null;
+        }
+        var right = doc.width.as('px') - 5;
+        var bottom = doc.height.as('px') - 5;
+        __mcp_deselect(doc);
+        __mcp_selectConnected(5, 5, 24, true, false);
+        __mcp_selectConnected(right, 5, 24, true, true);
+        __mcp_selectConnected(5, bottom, 24, true, true);
+        __mcp_selectConnected(right, bottom, 24, true, true);
+        doc.selection.invert();
+        return __mcp_hasSel(doc) ? 'uniform_background' : null;
+      } catch (ePlain) {
+        return null;
+      }
     }
 
     function __mcp_trySelectSubject() {
@@ -223,87 +224,150 @@ async function runRemoveBackground(
       }
     }
 
-    if (__mcp_tryNativeRemoveBackground()) {
-      return {
-        ok: true,
-        summary: 'Background removed via native Remove Background + layer mask',
-        undo_history_states_consumed: 1,
-        next_suggested_tool: 'photoshop_get_preview',
-        details: {
-          feather_px: ${feather},
-          keep_shadow: ${keepShadow ? 'true' : 'false'},
-          layer_name: layer.name,
-          method: 'remove_background',
-          converted_background: convertedBackground
-        }
-      };
-    }
-    if (__mcp_tryRemoveLayerBackground()) {
-      return {
-        ok: true,
-        summary: 'Background removed via Remove Layer Background + layer mask',
-        undo_history_states_consumed: 1,
-        next_suggested_tool: 'photoshop_get_preview',
-        details: {
-          feather_px: ${feather},
-          keep_shadow: ${keepShadow ? 'true' : 'false'},
-          layer_name: layer.name,
-          method: 'remove_layer_background',
-          converted_background: convertedBackground
-        }
-      };
+    function __mcp_selectSubject() {
+      return __mcp_trySelectSubject() && __mcp_hasSel(doc) ? 'select_subject' : null;
     }
 
-    var studio = __mcp_detectStudio();
-    var method = 'select_subject';
-    var subjectOk = __mcp_trySelectSubject();
-    var hasSel = subjectOk && __mcp_hasSel();
-
-    var preferColorRange = studio.uniform && (studio.highKey || !hasSel || __mcp_selectionLooksLoose());
-    if (preferColorRange) {
-      var crOk = false;
-      try {
-        crOk = __mcp_tryColorRange(studio.samples);
-      } catch (eCR) {
-        crOk = false;
+    /** Returns the method that produced the mask, or null when nothing could be isolated. */
+    function __mcp_cut(studio) {
+      if ('${method}' === 'auto') {
+        if (__mcp_tryNativeRemoveBackground()) return 'remove_background';
+        if (__mcp_tryRemoveLayerBackground()) return 'remove_layer_background';
       }
-      if (crOk) {
-        method = 'color_range_fallback';
-        hasSel = true;
-      } else if (!hasSel) {
-        subjectOk = __mcp_trySelectSubject();
-        hasSel = subjectOk && __mcp_hasSel();
-        method = 'select_subject';
+      var used;
+      if ('${method}' === 'uniform_background') {
+        used = __mcp_selectAgainstPlainBackground(studio.samples);
       } else {
-        try { __mcp_trySelectSubject(); } catch (eRe) {}
-        hasSel = __mcp_hasSel();
-        method = 'select_subject';
+        if (!studio) studio = __mcp_detectStudio();
+        used = __mcp_selectSubject();
+        if (studio.uniform && (studio.highKey || !used || __mcp_selectionLooksLoose())) {
+          used = __mcp_selectAgainstPlainBackground(studio.samples) || __mcp_selectSubject();
+        }
+      }
+      if (!used) return null;
+      // A layer holds one pixel mask, so making a new one fails while the old one is there.
+      if (hadMask) __mcp_deleteMask(false);
+      __mcp_makeLayerMaskAtChannel('revealSelection');
+      return used;
+    }
+
+    function __mcp_reason(e) {
+      return String((e && e.message) || e).replace(/\\s+/g, ' ');
+    }
+
+    var studio = null;
+    if ('${method}' === 'uniform_background') {
+      studio = __mcp_detectStudio();
+      if (!studio.plain) {
+        return { ok: false, code: 'background_not_uniform', message: 'The four corners do not share one background colour. Nothing was changed. Call again with method "auto".', suggested_next_tool: '${TOOL_NAME}' };
       }
     }
 
-    if (!hasSel) {
-      return { ok: false, code: 'selection_required', message: 'Could not isolate the subject (Select Subject empty; Color Range fallback did not produce a selection).', suggested_next_tool: 'photoshop_get_preview' };
+    if (layer.isBackgroundLayer) {
+      try {
+        var previousName = String(layer.name);
+        layer.isBackgroundLayer = false;
+        convertedBackground = true;
+        layer = doc.activeLayer;
+        if (previousName === 'Background' || layer.name === 'Background' || layer.name === 'Layer 0') {
+          layer.name = 'Subject';
+        }
+      } catch (eBg) {
+        return { ok: false, code: 'no_active_layer', message: 'Could not unlock the Background layer.', suggested_next_tool: 'photoshop_get_state' };
+      }
     }
 
-    if (${feather} > 0) {
-      try { doc.selection.feather(${feather}); } catch (eF) {}
+    var hadMask = __mcp_hasMask();
+    var darkness = null;
+    if (${keepShadow}) {
+      if (!studio) studio = __mcp_detectStudio();
+      if (doc.mode !== DocumentMode.RGB) {
+        warnings.push('The shadow was not kept: this works in RGB documents only.');
+      } else if (!studio.uniform || studio.luminance < 128) {
+        warnings.push('The shadow was not kept: this needs a plain, light, neutral background.');
+      } else {
+        try {
+          darkness = __mcp_storeDarkness(doc, studio.luminance);
+        } catch (eDarkness) {
+          warnings.push('The shadow was not kept: ' + __mcp_reason(eDarkness));
+        }
+      }
+    }
+    var used = null;
+    var cutError = null;
+    try {
+      used = __mcp_cut(studio);
+    } catch (eCut) {
+      cutError = eCut;
+    }
+    if (!used) {
+      if (darkness) darkness.remove();
+      if (cutError) throw cutError;
+      return { ok: false, code: 'selection_required', message: 'Could not isolate the subject (Select Subject empty; the plain background fallback did not produce a selection).', suggested_next_tool: 'photoshop_get_preview' };
+    }
+    if (hadMask) {
+      warnings.push('The layer already had a mask and it was replaced. One undo brings it back.');
     }
 
-    __mcp_makeLayerMaskRevealSelection();
+    var details = {
+      feather_px: 0,
+      edge_shift_px: 0,
+      defringe_px: 0,
+      keep_shadow: ${keepShadow},
+      layer_name: layer.name,
+      method: used,
+      converted_background: convertedBackground
+    };
 
-    var methodLabel = method === 'color_range_fallback' ? 'Color Range (uniform studio fallback)' : 'Select Subject';
+    var fillHoles = '${enclosedAreas}' === 'keep' && used !== 'uniform_background';
+    if (fillHoles || ${edgeShiftPx !== 0} || ${featherPx > 0}) {
+      try {
+        var refined = __mcp_refineMask(doc, ${edgeShiftPx}, ${featherPx}, fillHoles);
+        details.edge_shift_px = ${edgeShiftPx};
+        details.feather_px = ${featherPx};
+        if (fillHoles && !refined.holes_filled) warnings.push(${jsStringLiteral(NO_OUTSIDE_AREA_WARNING)});
+      } catch (eRefine) {
+        warnings.push('The edge options were not fully applied: ' + __mcp_reason(eRefine));
+      }
+    }
+
+    if (${keepShadow}) {
+      details.shadow = 'skipped';
+      if (darkness) {
+        try {
+          __mcp_makeShadowLayer(doc, layer, darkness);
+          details.shadow = 'created';
+        } catch (eShadow) {
+          warnings.push('The shadow was not kept: ' + __mcp_reason(eShadow));
+        }
+        darkness.remove();
+        __mcp_targetPixels(doc);
+      }
+    }
+
+    if (${defringePx} > 0) {
+      try {
+        details.layer_name = __mcp_defringeCopy(doc, layer, ${defringePx}).name;
+        details.defringe_px = ${defringePx};
+      } catch (eDefringe) {
+        warnings.push('The fringe cleanup was not applied: ' + __mcp_reason(eDefringe));
+      }
+    }
+
+    if (warnings.length > 0) details.warnings = warnings;
+    var labels = {
+      remove_background: 'native Remove Background',
+      remove_layer_background: 'Remove Layer Background',
+      select_subject: 'Select Subject',
+      uniform_background: 'the plain background around the subject',
+      color_range_fallback: 'Color Range on the plain background'
+    };
     return {
       ok: true,
-      summary: 'Background removed via ' + methodLabel + ' + layer mask' + (${feather} > 0 ? ' (feather ' + ${feather} + 'px)' : ''),
+      summary: 'Background removed via ' + labels[used] + ' + layer mask' + (details.feather_px > 0 ? ' (feather ' + details.feather_px + 'px)' : ''),
       undo_history_states_consumed: 1,
       next_suggested_tool: 'photoshop_get_preview',
-      details: {
-        feather_px: ${feather},
-        keep_shadow: ${keepShadow ? 'true' : 'false'},
-        layer_name: layer.name,
-        method: method,
-        converted_background: convertedBackground
-      }
+      details: details
     };
   `;
 

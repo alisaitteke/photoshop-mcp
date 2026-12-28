@@ -109,16 +109,6 @@ function __mcp_applyFrequencyHighFromLow(lowLayer, highLayer) {
   throw lastError || new Error('Apply Image failed');
 }
 
-function __mcp_makeLayerMaskRevealSelection() {
-  var desc = new ActionDescriptor();
-  desc.putClass(__mcp_s2t('new'), __mcp_s2t('channel'));
-  var atRef = new ActionReference();
-  atRef.putEnumerated(__mcp_s2t('layer'), __mcp_s2t('ordinal'), __mcp_s2t('targetEnum'));
-  desc.putReference(__mcp_s2t('at'), atRef);
-  desc.putEnumerated(__mcp_s2t('using'), __mcp_s2t('userMaskEnabled'), __mcp_s2t('revealSelection'));
-  executeAction(__mcp_s2t('make'), desc, DialogModes.NO);
-}
-
 function __mcp_makeHueSatAdjustmentLayer(hue, saturation, lightness, colorize) {
   var desc = new ActionDescriptor();
   var ref = new ActionReference();
