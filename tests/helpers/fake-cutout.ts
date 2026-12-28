@@ -4,6 +4,7 @@ import type { PhotoshopConnection } from '../../src/platform/connection.js';
 type Rgb = [number, number, number];
 
 interface Mask {
+  enabled?: boolean;
   /** The selection or command that created the mask. */
   from: string;
   /** Edits in order, for example `Mnm 2` or `GsnB 3`. */
@@ -11,14 +12,28 @@ interface Mask {
 }
 
 export interface CutoutFakeOptions {
-  layer?: { kind?: string; typename?: string; background?: boolean; visible?: boolean; mask?: Mask };
+  layer?: {
+    kind?: string;
+    typename?: string;
+    background?: boolean;
+    visible?: boolean;
+    mask?: Mask;
+    locked?: boolean;
+    /** left, top, right, bottom of the pixels; the canvas is 400 x 400. */
+    bounds?: [number, number, number, number];
+  };
+  /** Visible layers above and below the edited one. */
+  above?: string[];
+  below?: string[];
+  /** Puts the edited layer into a group that is hidden. */
+  hiddenGroup?: boolean;
   /** Colours at top left, top right, bottom left, bottom right. */
   corners?: [Rgb, Rgb, Rgb, Rgb];
   mode?: string;
   /** Photoshop's own Remove Background is missing or finds nothing. */
   noNative?: boolean;
-  /** The subject covers every corner and edge midpoint. */
-  subjectFillsFrame?: boolean;
+  /** The mask hides nothing inside the subject. */
+  noHoles?: boolean;
   /** Action ids that throw. */
   failing?: string[];
   activeSelection?: boolean;
@@ -37,7 +52,8 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
   const log: string[] = [];
   const pixelEdits: string[] = [];
   let selection: string | null = options.activeSelection ? 'user' : null;
-  let target: 'pixels' | 'mask' | Channel = 'pixels';
+  // Photoshop leaves the mask targeted after creating it, and when a masked layer was clicked last.
+  let target: 'pixels' | 'mask' | Channel = options.layer?.mask ? 'mask' : 'pixels';
 
   class Layer {
     name: string;
@@ -46,6 +62,20 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
     isBackgroundLayer: boolean;
     private shown: boolean;
     mask: Mask | null;
+    private locked = false;
+    get allLocked(): boolean {
+      return this.locked;
+    }
+    set allLocked(value: boolean) {
+      if (value === this.locked) return;
+      this.locked = value;
+      // Photoshop shows a hidden layer when a script changes its lock.
+      if (!this.isBackgroundLayer) this.shown = true;
+    }
+    pixelsLocked = false;
+    positionLocked = false;
+    transparentPixelsLocked = false;
+    parent: Parent;
     fill: string | null = null;
     defringed: number | null = null;
 
@@ -56,6 +86,10 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
       this.isBackgroundLayer = from?.isBackgroundLayer ?? false;
       this.shown = from?.visible ?? true;
       this.mask = from?.mask ? { from: from.mask.from, ops: [...from.mask.ops] } : null;
+      this.parent = from?.parent ?? root;
+    }
+    get bounds() {
+      return (first.bounds ?? [0, 0, 400, 400]).map(px);
     }
     get visible(): boolean {
       return this.shown;
@@ -66,6 +100,7 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
     }
     duplicate(): Layer {
       const copy = new Layer(`${this.name} copy`, this);
+      copy.allLocked = this.allLocked;
       layers.splice(layers.indexOf(this), 0, copy);
       return copy;
     }
@@ -73,6 +108,7 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
       this.kind = 'LayerKind.NORMAL';
     }
     remove(): void {
+      if (this.allLocked) throw new Error('The command "Delete" is not currently available.');
       layers.splice(layers.indexOf(this), 1);
     }
     move(other: Layer): void {
@@ -88,29 +124,44 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
   class Channel {
     name = 'Alpha 1';
     content = '';
-    get histogram(): number[] {
-      const bins = new Array(256).fill(0);
-      bins[options.subjectFillsFrame ? 255 : 0] = 9;
-      return bins;
-    }
     remove(): void {
       channels.splice(channels.indexOf(this), 1);
       target = 'pixels';
     }
   }
 
+  interface Parent {
+    typename: string;
+    visible?: boolean;
+    layers: unknown[];
+    parent?: Parent;
+  }
   const first = options.layer ?? { background: true };
+  const root: Parent = { typename: 'Document', layers: [] };
+  const group: Parent = { typename: 'LayerSet', visible: false, layers: [], parent: root };
   const layers: Layer[] = [
+    ...(options.above ?? []).map((name) => new Layer(name)),
     new Layer(first.background ? 'Background' : 'photo', {
       kind: first.kind,
       typename: first.typename,
       isBackgroundLayer: first.background ?? false,
       visible: first.visible ?? true,
       mask: first.mask,
+      parent: options.hiddenGroup ? group : root,
     }),
+    ...(options.below ?? []).map((name) => new Layer(name)),
   ];
+  (options.hiddenGroup ? group : root).layers = layers;
+  if (options.hiddenGroup) root.layers = [group];
   const channels: Channel[] = [];
-  let activeLayer = layers[0];
+  let activeLayer = layers[options.above?.length ?? 0];
+  activeLayer.allLocked = first.locked ?? false;
+  /** What the composite shows, so a test can tell what a measurement included. */
+  const composite = () =>
+    layers
+      .filter((layer) => layer.visible)
+      .map((layer) => layer.name + (layer.mask && layer.mask.enabled !== false ? ' masked' : ''))
+      .join('+');
   const components = ['Red', 'Green', 'Blue'];
 
   const need = () => {
@@ -118,6 +169,7 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
     return selection;
   };
   const doc = {
+    typename: 'Document',
     mode: options.mode ?? 'DocumentMode.RGB',
     width: px(400),
     height: px(400),
@@ -155,6 +207,8 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
       add: ([x, y]: Array<{ as(): number }>) => ({
         color: {
           get rgb() {
+            if (target !== 'pixels') return { red: 0, green: 0, blue: 0 };
+            if (composite() !== activeLayer.name) throw new Error(`sampled ${composite()}`);
             const [red, green, blue] = corners[(x.as() > 200 ? 1 : 0) + (y.as() > 200 ? 2 : 0)];
             return { red, green, blue };
           },
@@ -164,7 +218,7 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
     },
     selection: {
       get bounds() {
-        need();
+        if (need() === 'none') throw new Error('No selection');
         return [10, 10, 390, 390].map(px);
       },
       select: () => {
@@ -185,8 +239,8 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
       expand: (n: { as(): number }) => {
         selection = `${need()} expand ${n.as()}`;
       },
-      store: (channel: Channel) => {
-        channel.content = need();
+      store: (channel: Channel, how?: string) => {
+        channel.content = how ? `${channel.content} ${how} ${need()}` : need();
       },
       load: (channel: Channel) => {
         selection = channel.content;
@@ -196,6 +250,9 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
       },
       fill: () => {
         const what = need();
+        if (activeLayer.typename === 'LayerSet') {
+          throw new Error('The command "Fill" is not currently available.');
+        }
         if (target === 'mask') activeLayer.mask?.ops.push(`fill ${what}`);
         else if (target instanceof Channel) target.content += `|fill ${what}`;
         else activeLayer.fill = what;
@@ -232,6 +289,9 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
     };
   }
 
+  const wand = (point: Descriptor, contiguous: boolean) =>
+    `${contiguous ? 'connected' : 'all'} ${point.values['Hrzn']},${point.values['Vrtc']}`;
+
   const executeAction = (id: string, desc?: Descriptor) => {
     if (id === 'getd') return { hasKey: () => activeLayer.mask !== null };
     if (failing.has(id)) throw new Error(`The command "${id}" is not currently available.`);
@@ -242,6 +302,7 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
       case 'removeBackground':
         if (options.noNative) throw new Error('not available');
         activeLayer.mask = { from: 'native', ops: [] };
+        target = 'mask';
         selection = null;
         return;
       case 'removeLayerBackground':
@@ -256,20 +317,31 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
         const to = values['T   '];
         if (to instanceof Reference) {
           if (isMask(to) && !activeLayer.mask) throw new Error('no mask');
-          selection = isMask(to) ? ['mask', ...activeLayer.mask!.ops].join(' ') : 'luminance';
-        } else selection = 'edge';
+          selection = isMask(to)
+            ? ['mask', ...activeLayer.mask!.ops].join(' ')
+            : `luminance of ${composite()}`;
+        } else if (to.hasKey('userMaskEnabled')) {
+          activeLayer.mask!.enabled = to.values.userMaskEnabled;
+        } else selection = wand(to, values['Cntg']);
         return;
       }
+      case 'SbtF':
+        selection = options.noHoles ? 'none' : 'holes';
+        return;
       case 'AddT':
-        selection = `${need()}+edge`;
+        selection = `${need()}+${wand(values['T   '], values['Cntg'])}`;
         return;
       case 'slct':
         if (!activeLayer.mask) throw new Error('no mask');
+        if (activeLayer.allLocked) throw new Error('The mask is locked');
         target = 'mask';
         return;
       case 'Mnm ':
       case 'Mxm ':
       case 'GsnB': {
+        if (!(target instanceof Channel) && (!activeLayer.visible || activeLayer.parent.visible === false)) {
+          throw new Error(`The command "${id}" is not currently available.`);
+        }
         const op = `${id.trim()} ${values['Rds ']}`;
         if (target instanceof Channel) target.content += `|${op} in ${selection}`;
         else if (target !== 'mask') pixelEdits.push(op);
@@ -292,6 +364,7 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
         }
         if (activeLayer.mask) throw new Error('The command "Make" is not currently available.');
         activeLayer.mask = { from: need(), ops: [] };
+        target = 'mask';
         selection = null;
         return;
       case 'Dfrg':
@@ -323,6 +396,7 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
       executeAction,
       executeActionGet: () => ({
         hasKey: () => activeLayer.mask !== null,
+        getBoolean: () => activeLayer.mask?.enabled !== false,
       }),
       ActionDescriptor: Descriptor,
       ActionReference: Reference,
@@ -334,7 +408,7 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
       },
       UnitValue: (value: number) => px(value),
       ...Object.fromEntries(
-        ['DialogModes', 'DocumentMode', 'ElementPlacement', 'LayerKind', 'RasterizeType'].map(
+        ['DialogModes', 'DocumentMode', 'ElementPlacement', 'LayerKind', 'RasterizeType', 'SelectionType'].map(
           (name) => [name, enumOf(name)]
         )
       ),
@@ -353,6 +427,7 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
     } as unknown as PhotoshopConnection,
     layers,
     channels,
+    group,
     log,
     pixelEdits,
     get active() {

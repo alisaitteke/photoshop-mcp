@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- When Remove Background is not available and the backdrop is plain, areas of the backdrop colour inside the subject stay visible. Pass `enclosed_areas: "remove"` with `method: "uniform_background"` to cut them out.
 - `photoshop_recipe_remove_background` no longer lists `use_generative`, which had no effect.
 
 ### Fixed

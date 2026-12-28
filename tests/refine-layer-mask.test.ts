@@ -30,7 +30,7 @@ describe('photoshop_refine_layer_mask', () => {
     const ps = fakeCutout(masked);
     const body = await refine(ps, { edge_shift_px: -1, feather_px: 3, fill_holes: true });
     expect(ps.active.mask?.ops).toEqual([
-      expect.stringMatching(/^fill not\(edge.*\) contract 2$/),
+      'fill holes expand 2',
       'Mnm 1',
       'GsnB 3',
     ]);
@@ -59,12 +59,31 @@ describe('photoshop_refine_layer_mask', () => {
     expect(ps.active.visible).toBe(false);
   });
 
-  it('says so when no outside area was found and holes stay', async () => {
-    const ps = fakeCutout({ ...masked, subjectFillsFrame: true });
+  it('says so when there is no hole to fill', async () => {
+    const ps = fakeCutout({ ...masked, noHoles: true });
     const body = await refine(ps, { fill_holes: true });
     expect(body.details.holes_filled).toBe(false);
     expect(body.details.warnings).toHaveLength(1);
     expect(ps.active.mask?.ops).toEqual([]);
+  });
+
+  it('fills holes in the mask of a group', async () => {
+    const ps = fakeCutout({ layer: { typename: 'LayerSet', mask: { from: 'hand', ops: [] } } });
+    expect(await refine(ps, { fill_holes: true })).toMatchObject({ ok: true });
+    expect(ps.active.mask?.ops).toEqual(['fill holes expand 2']);
+  });
+
+  it('refines a layer in a hidden group and hides the group again', async () => {
+    const ps = fakeCutout({ ...masked, hiddenGroup: true });
+    expect(await refine(ps, { feather_px: 2 })).toMatchObject({ ok: true });
+    expect(ps.group.visible).toBe(false);
+  });
+
+  it('refines a locked layer and locks it again', async () => {
+    const ps = fakeCutout({ layer: { locked: true, mask: { from: 'hand', ops: [] } } });
+    expect(await refine(ps, { edge_shift_px: -2 })).toMatchObject({ ok: true });
+    expect(ps.active.mask?.ops).toEqual(['Mnm 2']);
+    expect(ps.active.allLocked).toBe(true);
   });
 
   it('points to background removal when the layer has no mask', async () => {

@@ -945,7 +945,7 @@ photoshop_apply_gradient_mask({
 ```
 
 #### `photoshop_refine_layer_mask`
-Clean up the edge of an existing layer mask. Works on layers and groups, changes only the mask, and is one undo step.
+Clean up the edge of an existing layer mask. Works on layers and groups, hidden or locked ones too, changes only the mask, and is one undo step.
 
 **Parameters** (at least one of the first three):
 - `edge_shift_px` (number, optional): -20 to 20; negative cuts tighter, positive reveals more
@@ -964,9 +964,9 @@ photoshop_refine_layer_mask({ edge_shift_px: -1 })
 
 - `edge_shift_px`, `feather_px`: as above
 - `enclosed_areas` (string): `auto` (default), `keep` for white parts inside a product, `remove` to cut them out too (with `method: "uniform_background"`)
-- `defringe_px` (number): 0 to 10; replaces fringe colours along the edge on a rasterized copy, `<layer> (clean edge)`. The masked original stays hidden below it
-- `keep_shadow` (boolean): puts the shadow on its own layer below the subject. Needs an RGB document and a plain, light, neutral background
-- `method` (string): `auto` (default) or `uniform_background`, which selects an even backdrop from the corners instead of asking Photoshop for the subject. It returns `background_not_uniform` when the corners differ. A floor shadow stays in the cutout, so use `auto` for those photos
+- `defringe_px` (number): 0 to 10; replaces fringe colours along the edge on a rasterized copy, `<layer> (clean edge)`. The original stays hidden below it with the mask, so refine that layer for later edge changes
+- `keep_shadow` (boolean): puts the shadow on its own layer below the subject. Needs an RGB document, a plain, light, neutral background and `method: "auto"`
+- `method` (string): `auto` (default) or `uniform_background`, which selects an even backdrop from the corners of the layer instead of asking Photoshop for the subject. It returns `background_not_uniform` when the corners differ. A floor shadow stays in the cutout, so use `auto` for those photos
 
 An option that could not be applied is listed in `details.warnings`; the cutout itself still stands. An existing layer mask is replaced, and the result says so.
 

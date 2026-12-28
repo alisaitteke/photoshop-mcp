@@ -44,14 +44,28 @@ describe('background removal edge options', () => {
   it('brings back enclosed areas that the native cutout removed', async () => {
     const ps = fakeCutout();
     await cut(ps, { enclosed_areas: 'keep' });
-    expect(ps.active.mask?.ops).toEqual([expect.stringMatching(/^fill /)]);
+    expect(ps.active.mask?.ops).toEqual(['fill holes expand 2']);
+  });
+
+  it('does not warn when there is nothing enclosed to keep', async () => {
+    const ps = fakeCutout({ noHoles: true });
+    const body = await cut(ps, { enclosed_areas: 'keep' });
+    expect(body.details.warnings).toBeUndefined();
+  });
+
+  it('says that enclosed areas were left to Photoshop when it cannot remove them', async () => {
+    const ps = fakeCutout();
+    const body = await cut(ps, { enclosed_areas: 'remove' });
+    expect(body.details.warnings).toEqual([expect.stringContaining('uniform_background')]);
   });
 
   it('keeps enclosed areas when it selects a plain background itself', async () => {
     const ps = fakeCutout();
     const body = await cut(ps, { method: 'uniform_background' });
     expect(body.details.method).toBe('uniform_background');
-    expect(ps.active.mask?.from).toMatch(/^not\(edge/);
+    expect(ps.active.mask?.from).toBe(
+      'not(connected 5,5+connected 395,5+connected 5,395+connected 395,395)'
+    );
     expect(ps.log).not.toContain('ClrR');
     expect(ps.log).not.toContain('removeBackground');
   });
@@ -70,6 +84,59 @@ describe('background removal edge options', () => {
     expect(ps.log).not.toContain('ClrR');
   });
 
+  it('selects from the corners of a layer that is smaller than the canvas', async () => {
+    const ps = fakeCutout({ layer: { bounds: [100, 50, 300, 500] } });
+    await cut(ps, { method: 'uniform_background' });
+    expect(ps.active.mask?.from).toBe(
+      'not(connected 105,55+connected 295,55+connected 105,395+connected 295,395)'
+    );
+  });
+
+  it('looks at the layer alone, without its old mask, and restores the other layers', async () => {
+    const ps = fakeCutout({
+      layer: { mask: { from: 'hand', ops: [] } },
+      above: ['Title'],
+      below: ['Wall'],
+    });
+    const body = await cut(ps, { method: 'uniform_background' });
+    expect(body).toMatchObject({ ok: true, details: { method: 'uniform_background' } });
+    expect(names(ps)).toEqual(['Title', 'photo', 'Wall']);
+  });
+
+  it('puts the old mask back when the background is not plain', async () => {
+    const ps = fakeCutout({
+      layer: { mask: { from: 'hand', ops: [] } },
+      above: ['Title'],
+      corners: [[255, 255, 255], [20, 20, 20], [255, 255, 255], [255, 255, 255]],
+    });
+    expect(await cut(ps, { method: 'uniform_background' })).toMatchObject({ ok: false });
+    expect(ps.active.mask).toMatchObject({ from: 'hand', enabled: true });
+    expect(names(ps)).toEqual(['Title', 'photo']);
+  });
+
+  it('mentions undo when the old mask is gone and no new one could be made', async () => {
+    const ps = fakeCutout({ layer: { mask: { from: 'hand', ops: [] } }, failing: ['make'] });
+    const body = await cut(ps, { method: 'uniform_background' });
+    expect(body.ok).toBe(false);
+    expect(body.message).toContain('One undo');
+  });
+
+  it('cuts a locked layer with every option and locks it again', async () => {
+    const ps = fakeCutout({ layer: { locked: true } });
+    const body = await cut(ps, {
+      edge_shift_px: -1,
+      enclosed_areas: 'keep',
+      defringe_px: 2,
+      keep_shadow: true,
+    });
+    expect(body).toMatchObject({ ok: true, details: { defringe_px: 2, shadow: 'created' } });
+    expect(body.details.warnings).toBeUndefined();
+    expect(names(ps)).toEqual(['photo (clean edge)', 'photo (hidden)', 'Shadow']);
+    expect(ps.active.name).toBe('photo (clean edge)');
+    expect(ps.layers.map((layer) => layer.allLocked)).toEqual([false, true, false]);
+    expect(ps.channels).toEqual([]);
+  });
+
   it('accepts a plain coloured background', async () => {
     const red: [number, number, number] = [200, 30, 30];
     const ps = fakeCutout({ corners: [red, red, red, red] });
@@ -86,6 +153,7 @@ describe('background removal edge options', () => {
     expect(names(ps)).toEqual(['Background']);
     expect(ps.active.isBackgroundLayer).toBe(true);
     expect(ps.log).toEqual([]);
+    expect(ps.channels).toEqual([]);
   });
 
   it('says that an existing mask was replaced', async () => {
@@ -147,11 +215,32 @@ describe('background removal shadow', () => {
     const body = await cut(ps, { keep_shadow: true });
     expect(names(ps)).toEqual(['photo', 'Shadow']);
     expect(ps.layers[1].mask?.from).toBe(
-      'not(luminance)|levels 18-255|fill mask expand 1|Mxm 2 in mask expand 1'
+      'not(luminance of photo)|levels 18-255|fill mask expand 1|Mxm 2 in mask expand 1'
     );
     expect(ps.active).toBe(ps.layers[0]);
     expect(ps.channels).toEqual([]);
     expect(body.details.shadow).toBe('created');
+  });
+
+  it('measures the shadow on the layer alone, without its old mask', async () => {
+    const ps = fakeCutout({
+      layer: { mask: { from: 'hand', ops: [] } },
+      above: ['Title'],
+      below: ['Wall'],
+    });
+    const body = await cut(ps, { keep_shadow: true });
+    expect(body.details.shadow).toBe('created');
+    expect(names(ps)).toEqual(['Title', 'photo', 'Shadow', 'Wall']);
+    expect(ps.layers[2].mask?.from).toContain('not(luminance of photo)');
+  });
+
+  it('does not add a shadow that is still part of the cutout', async () => {
+    const ps = fakeCutout({ layer: {} });
+    const body = await cut(ps, { keep_shadow: true, method: 'uniform_background' });
+    expect(names(ps)).toEqual(['photo']);
+    expect(body.details.shadow).toBe('skipped');
+    expect(body.details.warnings).toEqual([expect.stringContaining('part of the cutout')]);
+    expect(ps.channels).toEqual([]);
   });
 
   it('takes the subject out of the shadow before a tighter edge can uncover it', async () => {

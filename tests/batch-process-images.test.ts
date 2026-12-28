@@ -117,6 +117,12 @@ describe('photoshop_batch_process_images', () => {
     }
   });
 
+  it('accepts an empty cutout object on a resize-only batch', async () => {
+    addImages('a.jpg');
+    const { body } = await run({ input_dir: input, cutout: {} });
+    expect(body.ok).toBe(true);
+  });
+
   it('leaves warnings out when there are none', async () => {
     addImages('a.jpg');
     const { body } = await run({ input_dir: input, remove_background: true });

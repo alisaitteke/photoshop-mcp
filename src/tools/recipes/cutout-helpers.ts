@@ -41,13 +41,13 @@ export const CUTOUT_OPTION_SCHEMA = {
     type: 'string',
     enum: [...ENCLOSED_AREAS],
     description:
-      'Areas of the background colour inside the subject. keep: they stay visible, for white parts of a product; this also fills real openings such as a mug handle. remove: with uniform_background they are cut out too. auto (default): keep for uniform_background, otherwise whatever Photoshop decided.',
+      'Areas of the background colour inside the subject. keep: they stay visible, for white parts of a product; this also fills real openings such as a mug handle. remove: they are cut out too, which needs method uniform_background. auto (default): keep for uniform_background, otherwise whatever Photoshop decided.',
     default: 'auto',
   },
   defringe_px: {
     type: 'number',
     description:
-      'Replace light or dark fringe colours along the edge, 1-3 px is typical (default 0 = off). Works on a rasterized copy named "<layer> (clean edge)"; the masked original stays hidden below it.',
+      'Replace light or dark fringe colours along the edge, 1-3 px is typical (default 0 = off). Works on a rasterized copy named "<layer> (clean edge)"; the original stays hidden below it with the mask, so later edge changes start there.',
     minimum: 0,
     maximum: 10,
     default: 0,
@@ -55,7 +55,7 @@ export const CUTOUT_OPTION_SCHEMA = {
   keep_shadow: {
     type: 'boolean',
     description:
-      'Keep the shadow on a plain light background as a separate "Shadow" layer below the subject (default false). RGB documents only.',
+      'Keep the shadow on a plain light background as a separate "Shadow" layer below the subject (default false). RGB documents and method auto only.',
     default: false,
   },
 } as const;
@@ -126,7 +126,8 @@ function __mcp_selectMaskShape() {
   executeAction(cTID('setd'), desc, DialogModes.NO);
 }
 
-function __mcp_selectConnected(x, y, tolerance, antiAlias, add) {
+/** event: 'setd' replaces the selection, 'AddT' adds to it, 'SbtF' subtracts from it. */
+function __mcp_wand(event, x, y, tolerance, antiAlias, contiguous) {
   var point = new ActionDescriptor();
   point.putUnitDouble(cTID('Hrzn'), cTID('#Pxl'), x);
   point.putUnitDouble(cTID('Vrtc'), cTID('#Pxl'), y);
@@ -135,8 +136,8 @@ function __mcp_selectConnected(x, y, tolerance, antiAlias, add) {
   desc.putObject(cTID('T   '), cTID('Pnt '), point);
   desc.putInteger(cTID('Tlrn'), tolerance);
   desc.putBoolean(cTID('AntA'), antiAlias);
-  desc.putBoolean(cTID('Cntg'), true);
-  executeAction(cTID(add ? 'AddT' : 'setd'), desc, DialogModes.NO);
+  desc.putBoolean(cTID('Cntg'), contiguous);
+  executeAction(cTID(event), desc, DialogModes.NO);
 }
 
 function __mcp_radiusFilter(charId, radiusPx) {
@@ -153,53 +154,135 @@ function __mcp_fillWhite() {
   executeAction(cTID('Fl  '), desc, DialogModes.NO);
 }
 
-function __mcp_borderPoints(doc) {
-  var right = doc.width.as('px') - 2;
-  var bottom = doc.height.as('px') - 2;
-  var midX = Math.round(right / 2);
-  var midY = Math.round(bottom / 2);
-  return [[1, 1], [right, 1], [1, bottom], [right, bottom], [midX, 1], [midX, bottom], [1, midY], [right, midY]];
+function __mcp_black() {
+  var black = new SolidColor();
+  black.rgb.red = 0;
+  black.rgb.green = 0;
+  black.rgb.blue = 0;
+  return black;
+}
+
+/** Photoshop rejects edits below a locked parent, so this walks up to the document. */
+function __mcp_unlock(layer) {
+  var flags = ['allLocked', 'pixelsLocked', 'positionLocked', 'transparentPixelsLocked'];
+  var locks = [];
+  for (var node = layer; node && node.typename !== 'Document'; node = node.parent) {
+    if (node.isBackgroundLayer) continue;
+    for (var i = 0; i < flags.length; i++) {
+      if (node[flags[i]] !== true) continue;
+      locks.push({ node: node, flag: flags[i] });
+      // A full lock reports the other three as set too.
+      if (flags[i] === 'allLocked') break;
+    }
+  }
+  for (var u = locks.length - 1; u >= 0; u--) __mcp_setLock(locks[u], false);
+  return locks;
+}
+
+/** Changing a lock shows a hidden layer, so the hidden state is put back. */
+function __mcp_setLock(lock, on) {
+  try {
+    var shown = lock.node.visible;
+    lock.node[lock.flag] = on;
+    if (lock.node.visible !== shown) lock.node.visible = shown;
+  } catch (eLock) {}
+}
+
+function __mcp_relock(locks) {
+  for (var i = 0; i < locks.length; i++) __mcp_setLock(locks[i], true);
+}
+
+/** Shows the layer and its groups: Photoshop does not filter the mask of a hidden layer. */
+function __mcp_reveal(layer) {
+  var hidden = [];
+  for (var node = layer; node && node.typename !== 'Document'; node = node.parent) {
+    if (node.visible) continue;
+    hidden.push(node);
+    node.visible = true;
+  }
+  return hidden;
+}
+
+function __mcp_layerRef() {
+  var ref = new ActionReference();
+  ref.putEnumerated(sTID('layer'), sTID('ordinal'), sTID('targetEnum'));
+  return ref;
+}
+
+function __mcp_maskIsOn() {
+  var desc = executeActionGet(__mcp_layerRef());
+  return desc.hasKey(sTID('userMaskEnabled')) && desc.getBoolean(sTID('userMaskEnabled'));
+}
+
+function __mcp_setMaskOn(on) {
+  var state = new ActionDescriptor();
+  state.putBoolean(sTID('userMaskEnabled'), on);
+  var desc = new ActionDescriptor();
+  desc.putReference(cTID('null'), __mcp_layerRef());
+  desc.putObject(cTID('T   '), cTID('Lyr '), state);
+  executeAction(cTID('setd'), desc, DialogModes.NO);
 }
 
 /**
- * Reveals areas that the mask hides inside the subject. Only hidden areas connected
- * to the border of the canvas stay hidden. Returns false when there is no such area.
+ * Runs work() while only the active layer shows, without its mask. Color samplers and
+ * the RGB composite read the visible document, so other layers would be measured too.
  */
+function __mcp_withLayerAlone(layer, work) {
+  var hidden = [];
+  var maskWasOn = __mcp_maskIsOn();
+  try {
+    for (var node = layer; node.typename !== 'Document'; node = node.parent) {
+      var siblings = node.parent.layers;
+      for (var i = 0; i < siblings.length; i++) {
+        var other = siblings[i];
+        if (other === node || !other.visible) continue;
+        other.visible = false;
+        hidden.push(other);
+      }
+    }
+    if (maskWasOn) __mcp_setMaskOn(false);
+    // Samplers read the mask while it is the targeted channel.
+    __mcp_targetPixels(app.activeDocument);
+    return work();
+  } finally {
+    for (var h = 0; h < hidden.length; h++) hidden[h].visible = true;
+    if (maskWasOn && __mcp_hasLayerMaskAM()) __mcp_setMaskOn(true);
+  }
+}
+
+/** Removing the targeted channel is what fails, so the layer is targeted first. */
+function __mcp_dropChannel(doc, channel) {
+  __mcp_deselect(doc);
+  try { __mcp_targetPixels(doc); } catch (eTarget) {}
+  try { channel.remove(); } catch (eRemove) {}
+  try { __mcp_targetPixels(doc); } catch (eTarget2) {}
+}
+
+/** Reveals hidden areas that the subject encloses. Returns false when there are none. */
 function __mcp_fillMaskHoles(doc) {
-  __mcp_selectMaskShape();
   var scratch = doc.channels.add();
   try {
     scratch.name = 'mcp-mask';
+    // The mask with a black frame, which joins every hidden area that reaches the border
+    // of the canvas. Built by intersecting because Fill is not available on groups.
+    var right = doc.width.as('px') - 1;
+    var bottom = doc.height.as('px') - 1;
+    doc.selection.select([[1, 1], [right, 1], [right, bottom], [1, bottom]]);
     doc.selection.store(scratch);
-    doc.activeChannels = [scratch];
-    var points = __mcp_borderPoints(doc);
-    var outside = [];
-    for (var i = 0; i < points.length; i++) {
-      var x = points[i][0];
-      var y = points[i][1];
-      doc.selection.select([[x - 1, y - 1], [x + 2, y - 1], [x + 2, y + 2], [x - 1, y + 2]]);
-      // The histogram covers the selection only.
-      var bins = scratch.histogram;
-      var other = 0;
-      for (var b = 1; b < 256; b++) other += bins[b];
-      if (bins[0] > 0 && other === 0) outside.push(points[i]);
-    }
+    __mcp_selectMaskShape();
+    doc.selection.store(scratch, SelectionType.INTERSECT);
     __mcp_deselect(doc);
-    if (outside.length === 0) return false;
-    for (var s = 0; s < outside.length; s++) {
-      __mcp_selectConnected(outside[s][0], outside[s][1], 10, false, s > 0);
-    }
-    doc.selection.invert();
-    // Keeps the soft outer edge of the mask out of the fill.
-    doc.selection.contract(UnitValue(2, 'px'));
+    doc.activeChannels = [scratch];
+    // Everything hidden, minus what is connected to the frame. Soft edges are neither.
+    __mcp_wand('setd', 0, 0, 10, false, false);
+    __mcp_wand('SbtF', 0, 0, 10, false, true);
     if (!__mcp_hasSel(doc)) return false;
+    doc.selection.expand(UnitValue(2, 'px'));
     __mcp_targetMask();
     __mcp_fillWhite();
     return true;
   } finally {
-    __mcp_deselect(doc);
-    scratch.remove();
-    __mcp_targetPixels(doc);
+    __mcp_dropChannel(doc, scratch);
   }
 }
 
@@ -270,7 +353,7 @@ function __mcp_storeDarkness(doc, backgroundLuminance) {
     var floor = Math.min(200, Math.round(255 - backgroundLuminance) + 18);
     doc.activeLayer.adjustLevels(floor, 255, 1, 0, 255);
   } catch (eDarkness) {
-    darkness.remove();
+    __mcp_dropChannel(doc, darkness);
     throw eDarkness;
   } finally {
     __mcp_deselect(doc);
@@ -297,14 +380,6 @@ function __mcp_excludeSubject(doc, darkness, reachPx) {
   }
 }
 
-function __mcp_black() {
-  var black = new SolidColor();
-  black.rgb.red = 0;
-  black.rgb.green = 0;
-  black.rgb.blue = 0;
-  return black;
-}
-
 /** Black layer below the subject, masked by the stored darkness. */
 function __mcp_makeShadowLayer(doc, layer, darkness) {
   var shadow = doc.artLayers.add();
@@ -326,5 +401,5 @@ function __mcp_makeShadowLayer(doc, layer, darkness) {
 }
 `;
 
-export const NO_OUTSIDE_AREA_WARNING =
-  'Holes were not filled: the mask hides nothing along the border of the canvas, so the outside of the subject could not be told from a hole.';
+export const NO_HOLES_WARNING =
+  'fill_holes changed nothing: no hidden area is enclosed by the subject.';

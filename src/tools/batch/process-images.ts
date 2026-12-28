@@ -79,7 +79,7 @@ export async function processImages(
   if (typeof cutout !== 'object' || Array.isArray(cutout)) {
     return invalidArguments('cutout must be an object.');
   }
-  if (args.cutout && args.remove_background !== true) {
+  if (Object.keys(cutout).length > 0 && args.remove_background !== true) {
     return invalidArguments('cutout needs remove_background: true.');
   }
   const cutoutOptions = parseCutoutOptions(cutout as Record<string, unknown>);

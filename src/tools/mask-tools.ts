@@ -6,7 +6,7 @@ import {
 } from '../api/extendscript.js';
 import { PhotoshopConnection } from '../platform/connection.js';
 import { jsStringLiteral } from '../utils/js-string.js';
-import { CUTOUT_HELPERS, NO_OUTSIDE_AREA_WARNING } from './recipes/cutout-helpers.js';
+import { CUTOUT_HELPERS, NO_HOLES_WARNING } from './recipes/cutout-helpers.js';
 import { clampInt, executeRecipe, heavyScriptTimeoutMs, toolFailure } from './recipes/_shared.js';
 import {
   atomicFailure,
@@ -139,7 +139,7 @@ export function createMaskTools(connection: PhotoshopConnection): ToolDefinition
           'Clean up the edge of an existing layer mask: move the edge in or out, soften it, or bring back areas hidden inside the subject.\n\n' +
           'Users often say: white halo around the cutout, tighten the edge, soften the cutout, the white inside the logo is gone, kenarda beyaz kalmış.\n\n' +
           'Use when: a cutout already has a mask and only its edge or holes are wrong.\n' +
-          'Do NOT use when: the background is still there — use photoshop_recipe_remove_background, which takes the same options.\n\n' +
+          'Do NOT use when: the background is still there — use photoshop_recipe_remove_background, which takes edge_shift_px and feather_px too, and enclosed_areas keep for holes.\n\n' +
           'Order: fill holes, move the edge, soften. A white halo usually needs edge_shift_px -1 or -2.\n' +
           'Returns: JSON { ok, summary, details: { layer_name, edge_shift_px, feather_px, holes_filled, warnings? } }.\n' +
           'Preconditions: active document; the layer has a layer mask. Side effects: changes mask pixels only, never the layer; one undo reverts everything. A second call moves the edge again.',
@@ -251,25 +251,26 @@ async function refineLayerMask(
     if (!layer) {
       return { ok: false, code: 'layer_not_found', message: 'Layer not found: ' + layerName, suggested_next_tool: 'photoshop_get_layers' };
     }
-    // Activating a layer reveals it, and a hidden layer rejects mask filters.
-    var wasVisible = layer.visible;
+    // Activating a layer reveals it, so the hidden state is read first.
+    var hidden = __mcp_reveal(layer);
     doc.activeLayer = layer;
-    if (!__mcp_hasLayerMaskAM()) {
-      if (layer.visible !== wasVisible) layer.visible = wasVisible;
-      return { ok: false, code: 'no_layer_mask', message: 'The layer "' + layer.name + '" has no layer mask to refine.', suggested_next_tool: 'photoshop_recipe_remove_background' };
-    }
+    var locks = [];
     var saved = null;
-    if (__mcp_hasSel(doc)) {
-      saved = doc.channels.add();
-      doc.selection.store(saved);
-      __mcp_targetPixels(doc);
-    }
     var refined;
     try {
-      if (!layer.visible) layer.visible = true;
+      if (!__mcp_hasLayerMaskAM()) {
+        return { ok: false, code: 'no_layer_mask', message: 'The layer "' + layer.name + '" has no layer mask to refine. A "(clean edge)" copy has none either: refine the hidden original below it.', suggested_next_tool: 'photoshop_recipe_remove_background' };
+      }
+      locks = __mcp_unlock(layer);
+      if (__mcp_hasSel(doc)) {
+        saved = doc.channels.add();
+        doc.selection.store(saved);
+        __mcp_targetPixels(doc);
+      }
       refined = __mcp_refineMask(doc, ${shift}, ${feather}, ${fillHoles});
     } finally {
-      if (layer.visible !== wasVisible) layer.visible = wasVisible;
+      __mcp_relock(locks);
+      for (var h = 0; h < hidden.length; h++) hidden[h].visible = false;
       if (saved) {
         doc.selection.load(saved);
         saved.remove();
@@ -282,7 +283,7 @@ async function refineLayerMask(
       feather_px: ${feather},
       holes_filled: refined.holes_filled
     };
-    if (${fillHoles} && !refined.holes_filled) details.warnings = [${jsStringLiteral(NO_OUTSIDE_AREA_WARNING)}];
+    if (${fillHoles} && !refined.holes_filled) details.warnings = [${jsStringLiteral(NO_HOLES_WARNING)}];
     return {
       ok: true,
       summary: 'Refined the mask of "' + layer.name + '"',
