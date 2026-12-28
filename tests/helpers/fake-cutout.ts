@@ -182,6 +182,9 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
       contract: (n: { as(): number }) => {
         selection = `${need()} contract ${n.as()}`;
       },
+      expand: (n: { as(): number }) => {
+        selection = `${need()} expand ${n.as()}`;
+      },
       store: (channel: Channel) => {
         channel.content = need();
       },
@@ -253,7 +256,7 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
         const to = values['T   '];
         if (to instanceof Reference) {
           if (isMask(to) && !activeLayer.mask) throw new Error('no mask');
-          selection = isMask(to) ? 'mask' : 'luminance';
+          selection = isMask(to) ? ['mask', ...activeLayer.mask!.ops].join(' ') : 'luminance';
         } else selection = 'edge';
         return;
       }
@@ -268,7 +271,8 @@ export function fakeCutout(options: CutoutFakeOptions = {}) {
       case 'Mxm ':
       case 'GsnB': {
         const op = `${id.trim()} ${values['Rds ']}`;
-        if (target !== 'mask') pixelEdits.push(op);
+        if (target instanceof Channel) target.content += `|${op} in ${selection}`;
+        else if (target !== 'mask') pixelEdits.push(op);
         else if (selection === null) activeLayer.mask!.ops.push(op);
         else activeLayer.mask!.ops.push(`${op} only inside ${selection}`);
         return;

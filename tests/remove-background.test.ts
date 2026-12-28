@@ -146,17 +146,26 @@ describe('background removal shadow', () => {
     const ps = fakeCutout({ layer: {} });
     const body = await cut(ps, { keep_shadow: true });
     expect(names(ps)).toEqual(['photo', 'Shadow']);
-    expect(ps.layers[1].mask?.from).toBe('not(luminance)|levels 6-255|fill mask');
+    expect(ps.layers[1].mask?.from).toBe(
+      'not(luminance)|levels 18-255|fill mask expand 1|Mxm 2 in mask expand 1'
+    );
     expect(ps.active).toBe(ps.layers[0]);
     expect(ps.channels).toEqual([]);
     expect(body.details.shadow).toBe('created');
+  });
+
+  it('takes the subject out of the shadow before a tighter edge can uncover it', async () => {
+    const ps = fakeCutout({ layer: {} });
+    await cut(ps, { keep_shadow: true, edge_shift_px: -3, feather_px: 1 });
+    expect(ps.layers[0].mask?.ops).toEqual(['Mnm 3', 'GsnB 1']);
+    expect(ps.layers[1].mask?.from).toContain('|fill mask expand 1|Mxm 6 in mask expand 1');
   });
 
   it('measures the shadow against a grey background', async () => {
     const grey: [number, number, number] = [215, 215, 215];
     const ps = fakeCutout({ layer: {}, corners: [grey, grey, grey, grey] });
     await cut(ps, { keep_shadow: true });
-    expect(ps.layers[1].mask?.from).toContain('levels 46-255');
+    expect(ps.layers[1].mask?.from).toContain('levels 58-255');
   });
 
   it('keeps the order subject copy, original, shadow with a fringe cleanup', async () => {

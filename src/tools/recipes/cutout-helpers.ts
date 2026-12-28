@@ -18,7 +18,7 @@ export const CUTOUT_OPTION_SCHEMA = {
     type: 'string',
     enum: [...METHODS],
     description:
-      "auto (default): Photoshop's Remove Background, then Select Subject. uniform_background: select the plain backdrop from the corners instead. Use it for products on plain white or grey when auto cuts into the product. A soft floor shadow then stays part of the cutout.",
+      "auto (default): Photoshop's Remove Background, then Select Subject. uniform_background: select the plain backdrop from the corners instead. Use it for flat graphics and products on an even backdrop when auto cuts into the subject. Not for photos with a floor shadow: the shadow stays in the cutout with a ragged edge.",
     default: 'auto',
   },
   edge_shift_px: {
@@ -265,8 +265,9 @@ function __mcp_storeDarkness(doc, backgroundLuminance) {
     doc.selection.store(darkness);
     __mcp_deselect(doc);
     doc.activeChannels = [darkness];
-    // The margin drops background noise. Photoshop has no DOM levels for masks, only for channels.
-    var floor = Math.min(200, Math.round(255 - backgroundLuminance) + 6);
+    // A plain background may vary by 18 levels, so darkness below that is not shadow.
+    // Set on the channel because adjustLevels fails on a layer mask.
+    var floor = Math.min(200, Math.round(255 - backgroundLuminance) + 18);
     doc.activeLayer.adjustLevels(floor, 255, 1, 0, 255);
   } catch (eDarkness) {
     darkness.remove();
@@ -278,25 +279,41 @@ function __mcp_storeDarkness(doc, backgroundLuminance) {
   return darkness;
 }
 
-/** Black layer below the subject whose mask is the stored darkness minus the subject. */
-function __mcp_makeShadowLayer(doc, layer, darkness) {
+/**
+ * Takes the subject out of the stored darkness. Call before the mask is refined.
+ * The nearby shadow is then grown into that area, so a tighter or softer edge
+ * uncovers shadow and neither a dark outline of the subject nor a gap.
+ */
+function __mcp_excludeSubject(doc, darkness, reachPx) {
+  __mcp_selectMaskShape();
+  try {
+    doc.selection.expand(UnitValue(1, 'px'));
+    doc.activeChannels = [darkness];
+    doc.selection.fill(__mcp_black());
+    __mcp_radiusFilter('Mxm ', reachPx);
+  } finally {
+    __mcp_deselect(doc);
+    __mcp_targetPixels(doc);
+  }
+}
+
+function __mcp_black() {
   var black = new SolidColor();
   black.rgb.red = 0;
   black.rgb.green = 0;
   black.rgb.blue = 0;
-  __mcp_selectMaskShape();
-  doc.activeChannels = [darkness];
-  doc.selection.fill(black);
-  __mcp_deselect(doc);
-  __mcp_targetPixels(doc);
+  return black;
+}
 
+/** Black layer below the subject, masked by the stored darkness. */
+function __mcp_makeShadowLayer(doc, layer, darkness) {
   var shadow = doc.artLayers.add();
   try {
     shadow.name = 'Shadow';
     shadow.move(layer, ElementPlacement.PLACEAFTER);
     doc.activeLayer = shadow;
     doc.selection.selectAll();
-    doc.selection.fill(black);
+    doc.selection.fill(__mcp_black());
     doc.selection.load(darkness);
     __mcp_makeLayerMaskAtChannel('revealSelection');
   } catch (eShadow) {

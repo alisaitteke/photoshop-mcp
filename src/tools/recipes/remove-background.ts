@@ -21,7 +21,7 @@ export function bindRemoveBackground(connection: PhotoshopConnection): ToolDefin
         'Use when: the user wants the background gone. Hair, busy interiors, product shots — still this tool.\n' +
         'Do NOT rasterize, duplicate, hide layers, select_subject, create_layer_mask, or execute_script instead of this recipe.\n' +
         '\n' +
-        'Edge options for the same call: "white halo" → edge_shift_px -1 or defringe_px 2; "the white inside my logo disappeared" → enclosed_areas keep; "keep the shadow" → keep_shadow true; plain white or grey backdrop cut badly → method uniform_background. To fix the edge of a cutout that already exists, use photoshop_refine_layer_mask.\n' +
+        'Edge options for the same call: "white halo" → edge_shift_px -1 or defringe_px 2; "the white inside my logo disappeared" → enclosed_areas keep; "keep the shadow" → keep_shadow true; even backdrop without a floor shadow cut badly → method uniform_background. To fix the edge of a cutout that already exists, use photoshop_refine_layer_mask.\n' +
         '\n' +
         'Returns: { ok, summary, undo_history_states_consumed, details: { method = remove_background | remove_layer_background | select_subject | uniform_background | color_range_fallback, layer_name, feather_px, edge_shift_px, defringe_px, shadow?, warnings? } }. warnings names every option that could not be applied; the cutout itself still stands.\n' +
         '\n' +
@@ -318,6 +318,17 @@ async function runRemoveBackground(
       method: used,
       converted_background: convertedBackground
     };
+
+    if (darkness) {
+      try {
+        __mcp_excludeSubject(doc, darkness, ${2 + Math.max(0, -edgeShiftPx) + featherPx});
+      } catch (eExclude) {
+        warnings.push('The shadow was not kept: ' + __mcp_reason(eExclude));
+        darkness.remove();
+        darkness = null;
+        __mcp_targetPixels(doc);
+      }
+    }
 
     var fillHoles = '${enclosedAreas}' === 'keep' && used !== 'uniform_background';
     if (fillHoles || ${edgeShiftPx !== 0} || ${featherPx > 0}) {
