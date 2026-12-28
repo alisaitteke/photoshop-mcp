@@ -7,8 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `photoshop_refine_layer_mask` moves or softens the edge of an existing mask and brings back areas hidden inside the subject.
+- Background removal takes `edge_shift_px`, `enclosed_areas`, `defringe_px` and `method`. `photoshop_batch_process_images` takes the same options as `cutout`.
+
+### Changed
+
+- `photoshop_recipe_remove_background` no longer lists `use_generative`, which had no effect.
+
 ### Fixed
 
+- Background removal applies `feather_px` when Photoshop's own Remove Background does the work. It was reported as applied but skipped.
+- `keep_shadow` creates a shadow layer. It had no effect before.
+- When Remove Background is not available, the fallback creates a layer mask. It saved an alpha channel instead and still reported success.
+- Replacing an existing layer mask during background removal is reported in `details.warnings`.
 - The first tool call of a session no longer fails with "Photoshop info not available" until `photoshop_ping` has run. Every tool detects Photoshop on its own, without launching it.
 - When no Photoshop install is found, tools return `photoshop_not_detected` with a fix (start Photoshop, or set `PHOTOSHOP_PATH` and restart the MCP server) instead of `unknown`.
 - A cached install that was uninstalled, moved or upgraded no longer fails every call until the 24-hour detect cache expires. When the cached app cannot be resolved or launched, the server detects again and retries the call once.

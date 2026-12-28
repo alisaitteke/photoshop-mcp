@@ -13,6 +13,7 @@ User intent glossary
 
 - Map colloquial phrases to the primary tool below.
 - bg.remove — "remove background", "cut out", "isolate subject", "transparent background", "arka planı sil" → `photoshop_recipe_remove_background` (the recipe unlocks a locked Background layer itself — do not rasterize, duplicate, or hide layers first; one recipe call then `photoshop_get_preview`). Follow the photoshop-remove-background skill.
+- bg.edge — "white halo", "white edges around the cutout", "the white in my logo is gone", "kenarda beyaz kalmış" → `photoshop_refine_layer_mask` on a finished cutout; for a new one pass `edge_shift_px`, `defringe_px` or `enclosed_areas` to `photoshop_recipe_remove_background`
 - obj.remove — "remove that person", "erase distraction", "generative remove" → `photoshop_generative_remove` first; fallback `photoshop_recipe_remove_distraction` (content-aware) after manual selection
 - mask.gradient_fade — "fade into background", "gradient mask", "blend subject" → `photoshop_recipe_gradient_fade`; guide `ps.gradient_blend` for atomic chain
 - sky.replace — "replace sky", "fix blown sky", "better clouds" → `photoshop_sky_replacement` when `sky_replacement_native`; else `photoshop_recipe_sky_blend`; guide `ps.composite_blend` for manual composite

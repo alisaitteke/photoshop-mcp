@@ -1,6 +1,6 @@
 # Available Tools
 
-**132 tools total** — 115 atomic `photoshop_*` tools plus 17 recipe `photoshop_recipe_*` workflows (single undo step each).
+**133 tools total** — 116 atomic `photoshop_*` tools plus 17 recipe `photoshop_recipe_*` workflows (single undo step each).
 
 Reference for all atomic `photoshop_*` MCP tools exposed by this server (parameters, examples, and return shapes).
 
@@ -944,6 +944,32 @@ photoshop_apply_gradient_mask({
 })
 ```
 
+#### `photoshop_refine_layer_mask`
+Clean up the edge of an existing layer mask. Works on layers and groups, changes only the mask, and is one undo step.
+
+**Parameters** (at least one of the first three):
+- `edge_shift_px` (number, optional): -20 to 20; negative cuts tighter, positive reveals more
+- `feather_px` (number, optional): edge softness, 0 to 20
+- `fill_holes` (boolean, optional): reveal hidden areas inside the subject, such as white parts of a product. Real openings such as a mug handle are filled too
+- `layer_name` (string, optional): exact layer name (recursive search). Default: active layer
+
+```javascript
+// Example: remove a white halo
+photoshop_refine_layer_mask({ edge_shift_px: -1 })
+```
+
+#### Background removal options
+
+`photoshop_recipe_remove_background` takes these in the same call, and `photoshop_batch_process_images` takes them as `cutout`. All are off by default.
+
+- `edge_shift_px`, `feather_px`: as above
+- `enclosed_areas` (string): `auto` (default), `keep` for white parts inside a product, `remove` to cut them out too (with `method: "uniform_background"`)
+- `defringe_px` (number): 0 to 10; replaces fringe colours along the edge on a rasterized copy, `<layer> (clean edge)`. The masked original stays hidden below it
+- `keep_shadow` (boolean): puts the shadow on its own layer below the subject. Needs an RGB document and a plain, light, neutral background
+- `method` (string): `auto` (default) or `uniform_background`, which selects an even backdrop from the corners instead of asking Photoshop for the subject. It returns `background_not_uniform` when the corners differ. A floor shadow stays in the cutout, so use `auto` for those photos
+
+An option that could not be applied is listed in `details.warnings`; the cutout itself still stands. An existing layer mask is replaced, and the result says so.
+
 #### `photoshop_create_clipping_mask`
 Create a clipping mask on the active layer (or a named layer). The target layer must sit directly above the base layer it clips into.
 
@@ -1328,6 +1354,7 @@ Remove the background, resize and export a folder or list of images. Source file
 - `input_dir` (string) or `files` (string[]): absolute paths; subfolders are not read
 - `output_dir` (string, required): created if missing; a relative path goes under `~/.photoshop-mcp/exports`
 - `remove_background` (boolean, optional): runs `photoshop_recipe_remove_background` on each image
+- `cutout` (object, optional): [background removal options](#background-removal-options) for every image; needs `remove_background: true`
 - `width_px`, `height_px` (number, optional): maximum size, aspect ratio kept
 - `allow_upscale` (boolean, optional): enlarge smaller images too (default: false)
 - `format` (string, optional): `png` (default) or `jpg`; `jpg` fills transparent areas with white

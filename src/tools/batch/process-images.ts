@@ -247,7 +247,9 @@ async function removeBackground(
   patient.executeScript = (script, timeoutMs, options) =>
     connection.executeScript(script, Math.max(timeoutMs ?? 0, BATCH_SCRIPT_TIMEOUT_MS), options);
 
-  const result = await runWithDocumentId(docId, () => bindRemoveBackground(patient).handler(cutout));
+  const result = await runWithDocumentId(docId, () =>
+    bindRemoveBackground(patient).handler(cutout)
+  );
   const [content] = result.content;
   const text = content?.type === 'text' ? content.text : '';
   try {
