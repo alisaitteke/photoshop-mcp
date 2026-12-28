@@ -101,6 +101,41 @@ describe('photoshop_batch_process_images', () => {
     expect(body.details.items[0].background_method).toBe('remove_background');
   });
 
+  it('passes the cutout options to the recipe and reports its warnings per image', async () => {
+    addImages('a.jpg', 'b.jpg');
+    const { body } = await run({
+      input_dir: input,
+      remove_background: true,
+      cutout: { edge_shift_px: -1, feather_px: 2 },
+    });
+    const cuts = ps.scripts.filter(({ script }) => script.includes('__mcp_tryNativeRemoveBackground'));
+    expect(cuts).toHaveLength(2);
+    for (const { script } of cuts) expect(script).toContain('__mcp_refineMask(doc, -1, 2, fillHoles)');
+    // The fake has no mask filters, so the recipe warns and the cutout is still saved.
+    for (const item of body.details.items) {
+      expect(item).toMatchObject({ status: 'ok', warnings: [expect.stringContaining('edge options')] });
+    }
+  });
+
+  it('leaves warnings out when there are none', async () => {
+    addImages('a.jpg');
+    const { body } = await run({ input_dir: input, remove_background: true });
+    expect(body.details.items[0]).not.toHaveProperty('warnings');
+  });
+
+  it('rejects cutout options that would be ignored or are unknown', async () => {
+    addImages('a.jpg');
+    for (const args of [
+      { cutout: { feather_px: 2 } },
+      { remove_background: true, cutout: { method: 'magic' } },
+      { remove_background: true, cutout: 'soft' },
+    ]) {
+      const { body } = await run({ input_dir: input, ...args });
+      expect(body).toMatchObject({ ok: false, code: 'invalid_arguments' });
+    }
+    expect(ps.scripts).toEqual([]);
+  });
+
   it('closes the document and saves nothing when background removal fails', async () => {
     addImages('a.jpg');
     ps.intercept = (script) =>
