@@ -16,7 +16,6 @@ import { bindSplitCarousel } from './split-carousel.js';
 import { bindBatchWatermark } from './batch-watermark.js';
 import { bindPassportPhoto } from './passport-photo.js';
 import { bindCsvToCards } from './csv-to-cards.js';
-import { bindReflection } from './reflection.js';
 import { bindStickerOutline } from './sticker-outline.js';
 
 export function createRecipeTools(connection: PhotoshopConnection): ToolDefinition[] {
@@ -38,7 +37,6 @@ export function createRecipeTools(connection: PhotoshopConnection): ToolDefiniti
     bindPassportPhoto(connection),
     bindCsvToCards(connection),
     bindStickerOutline(connection),
-    bindReflection(connection),
   ];
 }
 
@@ -60,5 +58,4 @@ export const PHOTOSHOP_RECIPE_TOOL_NAMES = [
   'photoshop_recipe_passport_photo',
   'photoshop_recipe_csv_to_cards',
   'photoshop_recipe_sticker_outline',
-  'photoshop_recipe_reflection',
 ] as const;

@@ -118,7 +118,7 @@ export function createLayerTransformTools(connection: PhotoshopConnection): Tool
           'Users often say: mirror this layer, flip horizontally, "katmanı aynala", "espelhar", 水平翻转.\n\n' +
           'Use when: one layer must face the other way.\n' +
           'Do NOT use when: the layer should turn by an angle — use photoshop_rotate_layer.\n' +
-          'Do NOT use when: a mirrored reflection below the object is wanted — use photoshop_recipe_reflection.\n\n' +
+          'Do NOT use when: a mirrored reflection below the object is wanted — use photoshop_add_reflection.\n\n' +
           'Returns: JSON { ok, summary, details: { layer_name, axis, unlocked_background? } }.\n' +
           'Preconditions: active document. Side effects: flips the whole layer around its own center, also when a selection is active; text, shapes and Smart Objects stay editable. A Background layer becomes a normal layer first. One history step; the same call again flips it back.',
         inputSchema: {

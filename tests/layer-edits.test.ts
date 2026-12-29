@@ -3,7 +3,7 @@ import { createColorAdjustmentTools } from '../src/tools/color-adjustment-tools.
 import { createFilterTools } from '../src/tools/filter-tools.js';
 import { createLayerTools } from '../src/tools/layer-tools.js';
 import { createLayerTransformTools } from '../src/tools/layer-transform-tools.js';
-import { createRecipeTools } from '../src/tools/recipes/index.js';
+import { createStyleTools } from '../src/tools/style-tools.js';
 import { createTextTools } from '../src/tools/text-tools.js';
 import { startsRightToLeft } from '../src/tools/text-style-options.js';
 import { fakeActions, type FakeActionsOptions } from './helpers/fake-actions.js';
@@ -23,7 +23,7 @@ function setup(options: FakeActionsOptions = {}) {
     createFilterTools,
     createLayerTools,
     createLayerTransformTools,
-    createRecipeTools,
+    createStyleTools,
     createTextTools,
   ].flatMap((create) => create(ps.connection));
   const text = async (name: string, args: Record<string, unknown>) => {
@@ -156,12 +156,12 @@ describe('reading direction', () => {
   });
 });
 
-describe('photoshop_recipe_reflection', () => {
+describe('photoshop_add_reflection', () => {
   const bottle = { name: 'bottle', bounds: [100, 40, 200, 160] as [number, number, number, number] };
 
   it('mirrors a copy around the bottom edge and leaves the object active', async () => {
     const { ps, run } = setup({ layers: [bottle] });
-    const body = await run('photoshop_recipe_reflection', { gap_px: 10 });
+    const body = await run('photoshop_add_reflection', { gap_px: 10 });
     expect(body).toMatchObject({ ok: true, details: { reflection_layer: 'bottle reflection' } });
     expect(ps.layers.map((layer) => layer.name)).toEqual(['bottle', 'bottle reflection']);
     expect(ps.layers[1].box).toEqual([100, 170, 200, 290]);
@@ -172,13 +172,13 @@ describe('photoshop_recipe_reflection', () => {
 
   it('says when the canvas is too short', async () => {
     const { run } = setup({ layers: [{ ...bottle, bounds: [100, 100, 200, 280] }] });
-    const body = await run('photoshop_recipe_reflection', { length_pct: 50 });
+    const body = await run('photoshop_add_reflection', { length_pct: 50 });
     expect(body.details.warnings[0]).toContain('70 px');
   });
 
   it('refuses the Background layer', async () => {
     const { ps, run } = setup({ layers: [{ name: 'Background', background: true }] });
-    expect(await run('photoshop_recipe_reflection', {})).toMatchObject({ code: 'background_layer' });
+    expect(await run('photoshop_add_reflection', {})).toMatchObject({ code: 'background_layer' });
     expect(ps.layers).toHaveLength(1);
   });
 });

@@ -151,6 +151,7 @@ export const TOOL_ANNOTATIONS: Record<string, PhotoshopToolAnnotations> = {
   photoshop_warp_layer: harm(false),
   photoshop_liquify: harm(false),
   photoshop_apply_layer_style: edit(true),
+  photoshop_add_reflection: edit(false),
 
   photoshop_apply_lut: edit(false),
   photoshop_adjust_vibrance: edit(false),
@@ -191,7 +192,6 @@ export const TOOL_ANNOTATIONS: Record<string, PhotoshopToolAnnotations> = {
   photoshop_recipe_passport_photo: edit(false),
   photoshop_recipe_csv_to_cards: edit(false),
   photoshop_recipe_sticker_outline: edit(true),
-  photoshop_recipe_reflection: edit(false),
 };
 
 export function withToolAnnotations(tool: Tool): Tool {

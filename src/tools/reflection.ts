@@ -1,13 +1,13 @@
-import type { ToolDefinition, ToolResult } from '../../core/tool-registry.js';
-import type { PhotoshopConnection } from '../../platform/connection.js';
-import { failExpression, LAYER_NAME_SCHEMA, layerNameArg, onTargetLayer } from '../layer-target.js';
-import { FLIP_HELPER } from '../layer-transform-tools.js';
-import { clampInt, executeRecipe, heavyScriptTimeoutMs } from './_shared.js';
+import type { ToolDefinition, ToolResult } from '../core/tool-registry.js';
+import type { PhotoshopConnection } from '../platform/connection.js';
+import { failExpression, LAYER_NAME_SCHEMA, layerNameArg, onTargetLayer } from './layer-target.js';
+import { FLIP_HELPER } from './layer-transform-tools.js';
+import { clampInt, executeRecipe, heavyScriptTimeoutMs } from './recipes/_shared.js';
 
-export function bindReflection(connection: PhotoshopConnection): ToolDefinition {
+export function reflectionTool(connection: PhotoshopConnection): ToolDefinition {
   return {
     tool: {
-      name: 'photoshop_recipe_reflection',
+      name: 'photoshop_add_reflection',
       description:
         'Add a mirrored reflection below a cut-out object, as if it stood on a glossy floor. Fades out downwards.\n\n' +
         'Users often say: product reflection, mirror effect under the bottle, "altına yansıma ekle", 倒影.\n\n' +
@@ -38,11 +38,11 @@ export function bindReflection(connection: PhotoshopConnection): ToolDefinition 
         },
       },
     },
-    handler: async (args) => runReflection(connection, args),
+    handler: async (args) => addReflection(connection, args),
   };
 }
 
-async function runReflection(
+async function addReflection(
   connection: PhotoshopConnection,
   args: Record<string, unknown>
 ): Promise<ToolResult> {
