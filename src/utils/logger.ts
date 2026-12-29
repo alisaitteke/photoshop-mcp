@@ -1,26 +1,11 @@
+import { writeLog } from './log-output.js';
+
 export enum LogLevel {
   DEBUG = 0,
   INFO = 1,
   WARN = 2,
   ERROR = 3,
 }
-
-/** Messages are dropped once this much is waiting for a client that does not read it. */
-const MAX_UNREAD_BYTES = 1024 * 1024;
-
-/**
- * Node makes a stderr pipe block on Windows. A client that never reads it would stop
- * the whole server after a few hundred messages.
- */
-function unblockStderr(): void {
-  if (process.platform !== 'win32') return;
-  const { _handle: handle } = process.stderr as {
-    _handle?: { setBlocking?: (blocking: boolean) => void };
-  };
-  handle?.setBlocking?.(false);
-}
-
-unblockStderr();
 
 export class Logger {
   private context: string;
@@ -62,10 +47,8 @@ export class Logger {
     
     const logMessage = `${prefix} ${message} ${formattedArgs}`.trim();
     
-    if (process.stderr.writableLength > MAX_UNREAD_BYTES) return;
-
     // Always write to stderr, never stdout
-    process.stderr.write(logMessage + '\n');
+    writeLog(logMessage + '\n');
   }
 
   debug(message: string, ...args: unknown[]) {
