@@ -304,8 +304,9 @@ async function liquify(
     onTargetLayer(layerNameArg(args), work),
     heavyScriptTimeoutMs()
   );
-  // After a failure the script may still be running, and it needs its maps.
-  if (!result.isError) await rm(dir, { recursive: true, force: true });
+  // After a timeout the script may still be running, and it needs its maps.
+  const answer = parseSnippetResult((result.content[0] as { text: string }).text);
+  if (answer?.code !== 'recipe_exception') await rm(dir, { recursive: true, force: true });
   return result;
 }
 

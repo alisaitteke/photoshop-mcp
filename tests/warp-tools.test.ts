@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createWarpTools } from '../src/tools/warp-tools.js';
@@ -72,18 +72,35 @@ describe('photoshop_liquify', () => {
     expect(ps.calls).toHaveLength(1);
   });
 
-  it('deletes its maps', async () => {
-    const files: string[] = [];
-    const { ps, liquify } = setup();
+  /** Map files of the last run, and whether they were there while the script ran. */
+  function watchMaps(ps: ReturnType<typeof fakeActions>, answer?: () => never) {
+    const seen: { files: string[]; existed: boolean } = { files: [], existed: false };
     const { executeScript } = ps.connection;
     ps.connection.executeScript = async (script: string) => {
-      files.push(...[...script.matchAll(/new File\("([^"]+\.psd)"\)/g)].map((match) => match[1]));
-      if (files.length) expect(existsSync(files[0])).toBe(true);
-      return executeScript(script);
+      seen.files = [...script.matchAll(/new File\("([^"]+\.psd)"\)/g)].map((match) => match[1]);
+      if (seen.files.length === 0) return executeScript(script);
+      seen.existed = seen.files.every(existsSync);
+      return answer ? answer() : executeScript(script);
     };
+    return seen;
+  }
+
+  it.each([[{}], [{ layers: [{ typename: 'LayerSet' }] }]])('deletes its maps (%j)', async (options) => {
+    const { ps, liquify } = setup(options);
+    const maps = watchMaps(ps);
     await liquify(push);
-    expect(files).toHaveLength(1);
-    expect(existsSync(dirname(files[0]))).toBe(false);
+    expect(maps).toMatchObject({ files: [expect.any(String)], existed: true });
+    expect(existsSync(dirname(maps.files[0]))).toBe(false);
+  });
+
+  it('keeps its maps when Photoshop may still be using them', async () => {
+    const { ps, liquify } = setup();
+    const maps = watchMaps(ps, () => {
+      throw new Error('Script execution timeout');
+    });
+    expect(await liquify(push)).toMatchObject({ ok: false });
+    expect(existsSync(maps.files[0])).toBe(true);
+    rmSync(dirname(maps.files[0]), { recursive: true });
   });
 
   it('works on a copy of a locked Smart Object and hides the original', async () => {
