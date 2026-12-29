@@ -44,29 +44,31 @@ function __mcp_putRadii(desc, radii) {
   __mcp_putPx(desc, 'bottomLeft', radii[3]);
 }
 
-/** points: [anchor x, y, incoming handle x, y, outgoing handle x, y] */
-function __mcp_pathDesc(points, closed) {
+/** One path from several lines. points: [anchor x, y, incoming handle x, y, outgoing handle x, y] */
+function __mcp_pathDesc(lines, closed) {
   function at(x, y) {
     var desc = new ActionDescriptor();
     __mcp_putPx(desc, 'horizontal', x);
     __mcp_putPx(desc, 'vertical', y);
     return desc;
   }
-  var pointList = new ActionList();
-  for (var i = 0; i < points.length; i++) {
-    var p = points[i];
-    var point = new ActionDescriptor();
-    point.putObject(sTID('anchor'), sTID('paint'), at(p[0], p[1]));
-    point.putObject(sTID('forward'), sTID('paint'), at(p[4], p[5]));
-    point.putObject(sTID('backward'), sTID('paint'), at(p[2], p[3]));
-    point.putBoolean(sTID('smooth'), false);
-    pointList.putObject(sTID('pathPoint'), point);
-  }
-  var subpath = new ActionDescriptor();
-  subpath.putBoolean(sTID('closedSubpath'), closed);
-  subpath.putList(sTID('points'), pointList);
   var subpaths = new ActionList();
-  subpaths.putObject(sTID('subpathsList'), subpath);
+  for (var l = 0; l < lines.length; l++) {
+    var pointList = new ActionList();
+    for (var i = 0; i < lines[l].length; i++) {
+      var p = lines[l][i];
+      var point = new ActionDescriptor();
+      point.putObject(sTID('anchor'), sTID('paint'), at(p[0], p[1]));
+      point.putObject(sTID('forward'), sTID('paint'), at(p[4], p[5]));
+      point.putObject(sTID('backward'), sTID('paint'), at(p[2], p[3]));
+      point.putBoolean(sTID('smooth'), false);
+      pointList.putObject(sTID('pathPoint'), point);
+    }
+    var subpath = new ActionDescriptor();
+    subpath.putBoolean(sTID('closedSubpath'), closed);
+    subpath.putList(sTID('points'), pointList);
+    subpaths.putObject(sTID('subpathsList'), subpath);
+  }
   var component = new ActionDescriptor();
   component.putEnumerated(sTID('shapeOperation'), sTID('shapeOperation'), sTID('add'));
   component.putList(sTID('subpathListKey'), subpaths);
@@ -104,6 +106,22 @@ function __mcp_makeShape(shapeClass, shapeDesc, fill, stroke) {
   desc.putObject(sTID('using'), sTID('contentLayer'), content);
   executeAction(sTID('make'), desc, DialogModes.NO);
   return app.activeDocument.activeLayer;
+}
+
+/** A new work path replaces the old one, so the user's gets a name. Returns whether there was one. */
+function __mcp_keepWorkPath(doc) {
+  for (var i = 0; i < doc.pathItems.length; i++) {
+    if (doc.pathItems[i].kind !== PathKind.WORKPATH) continue;
+    doc.pathItems[i].name = 'Work Path (kept)';
+    return true;
+  }
+  return false;
+}
+
+function __mcp_dropWorkPath(doc) {
+  for (var i = doc.pathItems.length - 1; i >= 0; i--) {
+    if (doc.pathItems[i].kind === PathKind.WORKPATH) doc.pathItems[i].remove();
+  }
 }
 
 /** Selection.makeWorkPath() is not available inside suspendHistory. */
@@ -177,8 +195,12 @@ function __mcp_boundsPx(layer) {
 
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
-export function pathLiteral(points: PathPoint[]): string {
-  return JSON.stringify(points.map((p) => [...p.anchor, ...p.in, ...p.out].map(round)));
+export const KEPT_WORK_PATH_WARNING = 'Your work path was saved as "Work Path (kept)".';
+
+export function pathLiteral(lines: PathPoint[][]): string {
+  return JSON.stringify(
+    lines.map((points) => points.map((p) => [...p.anchor, ...p.in, ...p.out].map(round)))
+  );
 }
 
 export function rgbLiteral(color: Rgb | null | undefined): string {

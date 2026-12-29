@@ -1,4 +1,5 @@
 import {
+  KEPT_WORK_PATH_WARNING,
   pathLiteral,
   rgbLiteral,
   SHAPE_HELPERS,
@@ -257,7 +258,7 @@ function shapeSource(
   args: Args
 ): { make: string; editable: string; warnings: string[] } {
   const path = (points: PathPoint[]) => ({
-    make: `layer = __mcp_makeShape('pathClass', __mcp_pathDesc(${pathLiteral(points)}, true), fill, stroke);`,
+    make: `layer = __mcp_makeShape('pathClass', __mcp_pathDesc(${pathLiteral([points])}, true), fill, stroke);`,
     editable: 'vector_path',
     warnings: [],
   });
@@ -313,15 +314,7 @@ function shapeSource(
           if (!saved) {
             ${failExpression('selection_required', `'Select the area first, for example with photoshop_select_subject.'`, 'photoshop_select_subject')}
           }
-          var userWorkPath = null;
-          for (var p = 0; p < doc.pathItems.length; p++) {
-            if (doc.pathItems[p].kind === PathKind.WORKPATH) userWorkPath = doc.pathItems[p];
-          }
-          // Saving it under a name keeps it: makeWorkPath replaces the work path.
-          if (userWorkPath) {
-            userWorkPath.name = 'Work Path (kept)';
-            warnings.push('Your work path was saved as "Work Path (kept)".');
-          }
+          if (__mcp_keepWorkPath(doc)) warnings.push(${jsStringLiteral(KEPT_WORK_PATH_WARNING)});
           try { __mcp_traceSelection(${tolerance}); } catch (eTrace) {}
           var outline = null;
           for (var q = 0; q < doc.pathItems.length; q++) {
@@ -333,9 +326,7 @@ function shapeSource(
           outline.select();
           layer = __mcp_makeShape(null, null, fill, stroke);
           layer.name = 'Traced shape';
-          for (var w = doc.pathItems.length - 1; w >= 0; w--) {
-            if (doc.pathItems[w].kind === PathKind.WORKPATH) doc.pathItems[w].remove();
-          }`,
+          __mcp_dropWorkPath(doc);`,
         editable: 'vector_path',
         warnings: [],
       };

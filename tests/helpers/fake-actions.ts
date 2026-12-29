@@ -295,6 +295,10 @@ export function fakeActions(options: FakeActionsOptions = {}) {
   const executeAction = (event: string, desc?: Descriptor) => {
     if (event === 'getd') return new Descriptor(active.props);
     const data = desc ? desc.data : {};
+    if (data.null?.includes('path.workPath')) {
+      for (const item of [...pathItems]) if (item.kind === 'PathKind.WORKPATH') item.remove();
+      addPath('Work Path', 'PathKind.WORKPATH');
+    }
     if (event === 'make' && data.from) {
       calls.push(`work path from ${selection}, tolerance ${data.tolerance}`);
       for (const item of [...pathItems]) if (item.kind === 'PathKind.WORKPATH') item.remove();
@@ -306,6 +310,7 @@ export function fakeActions(options: FakeActionsOptions = {}) {
     options.onAction?.(event, data, ps);
   };
   const executeActionGet = (ref: Reference) => {
+    if (ref.parts.includes('application.targetEnum')) return new Descriptor({ currentToolOptions: { brush: 'user brush' } });
     if (options.docProps && ref.parts.some((part) => part.startsWith('document.'))) {
       return new Descriptor(options.docProps);
     }
@@ -362,6 +367,7 @@ export function fakeActions(options: FakeActionsOptions = {}) {
           'AnchorPosition',
           'BitsPerChannelType',
           'DialogModes',
+          'Direction',
           'DisplacementMapType',
           'DocumentMode',
           'ElementPlacement',
@@ -373,6 +379,7 @@ export function fakeActions(options: FakeActionsOptions = {}) {
           'TextType',
           'UndefinedAreas',
           'Units',
+          'WarpStyle',
         ].map((name) => [name, enumOf(name)])
       ),
     });

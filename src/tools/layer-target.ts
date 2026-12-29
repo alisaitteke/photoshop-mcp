@@ -55,7 +55,8 @@ export function failExpression(
 /**
  * Recipe body that runs `work` with the target layer active, visible and unlocked, then
  * restores locks and visibility. `work` reads `doc` and `target.layer`, returns the tool
- * result, and assigns `target.layer` when it swaps the layer for another one.
+ * result, and assigns `target.layer` when it swaps the layer for another one. With
+ * `target.keepLocks` the original stays in the document and gets its locks back.
  */
 export function onTargetLayer(layerName: string, work: string): string {
   return `
@@ -80,7 +81,7 @@ export function onTargetLayer(layerName: string, work: string): string {
       })();
     } finally {
       for (var l = 0; l < locks.length; l++) {
-        if (locks[l].node === original) locks[l].node = target.layer;
+        if (locks[l].node === original && !target.keepLocks) locks[l].node = target.layer;
       }
       __mcp_relock(locks);
       for (var h = 0; h < hidden.length; h++) {

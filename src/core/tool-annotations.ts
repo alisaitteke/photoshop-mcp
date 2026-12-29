@@ -147,6 +147,9 @@ export const TOOL_ANNOTATIONS: Record<string, PhotoshopToolAnnotations> = {
 
   photoshop_create_shape: edit(false),
   photoshop_set_shape_style: edit(true),
+  photoshop_draw_strokes: edit(false),
+  photoshop_warp_layer: harm(false),
+  photoshop_liquify: harm(false),
   photoshop_apply_layer_style: edit(true),
 
   photoshop_apply_lut: edit(false),

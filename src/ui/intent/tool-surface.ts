@@ -28,6 +28,8 @@ import { createSmartObjectTools } from '../../tools/smart-object-tools.js';
 import { createStackTools } from '../../tools/stack-tools.js';
 import { createStateTools } from '../../tools/state-tools.js';
 import { createShapeTools } from '../../tools/shape-tools.js';
+import { createBrushTools } from '../../tools/brush-tools.js';
+import { createWarpTools } from '../../tools/warp-tools.js';
 import { createStyleTools } from '../../tools/style-tools.js';
 import { createTextTools } from '../../tools/text-tools.js';
 
@@ -72,6 +74,8 @@ export function listToolSurfaces(): ToolSurface[] {
     ...createGenerativeTools(connection),
     ...createNeuralTools(connection),
     ...createShapeTools(connection),
+    ...createBrushTools(connection),
+    ...createWarpTools(connection),
     ...createStyleTools(connection),
     ...createColorAdjustmentTools(connection),
     ...createCameraRawTools(connection),
