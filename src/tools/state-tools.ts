@@ -9,8 +9,69 @@ import { PhotoshopConnection } from '../platform/connection.js';
 import { envelopeToToolResult, classifyError } from '../errors/envelope.js';
 import { parseExtendScriptPayload } from '../utils/extendscript-result.js';
 import { heavyScriptTimeoutMs } from '../platform/script-timeout.js';
+import { toolException, toolFailure } from './recipes/_shared.js';
 
 const PREVIEW_MAX_BYTES = 4 * 1024 * 1024;
+
+function homeScreenScript(show: boolean): string {
+  return `
+    function s(name) { return stringIDToTypeID(name); }
+    function preferences() {
+      var ref = new ActionReference();
+      ref.putProperty(s('property'), s('generalPreferences'));
+      ref.putEnumerated(s('application'), s('ordinal'), s('targetEnum'));
+      return ref;
+    }
+    function current() {
+      var general = executeActionGet(preferences()).getObjectValue(s('generalPreferences'));
+      if (!general.hasKey(s('autoShowHomeScreen'))) return null;
+      return general.getBoolean(s('autoShowHomeScreen'));
+    }
+    var previous = current();
+    if (previous === null) return { supported: false };
+    if (previous !== ${show}) {
+      var change = new ActionDescriptor();
+      change.putBoolean(s('autoShowHomeScreen'), ${show});
+      var desc = new ActionDescriptor();
+      desc.putReference(s('null'), preferences());
+      desc.putObject(s('to'), s('generalPreferences'), change);
+      executeAction(s('set'), desc, DialogModes.NO);
+    }
+    return { supported: true, previous: previous, show: current() };
+  `;
+}
+
+async function setHomeScreen(
+  connection: PhotoshopConnection,
+  args: Record<string, unknown>
+): Promise<ToolResult> {
+  const { show } = args;
+  if (typeof show !== 'boolean') {
+    return toolFailure({ ok: false, code: 'invalid_arguments', message: 'show must be true or false.' });
+  }
+  try {
+    const result = (await runScript(connection, homeScreenScript(show))) as {
+      supported: boolean;
+      previous?: boolean;
+      show?: boolean;
+    };
+    if (!result.supported || result.show !== show) {
+      return toolFailure({
+        ok: false,
+        code: 'version_unsupported',
+        message:
+          'This Photoshop version did not change the setting. The user can change it in Preferences > General > "Auto Show the Home Screen".',
+      });
+    }
+    const summary = show
+      ? 'Photoshop shows the Home screen again.'
+      : 'Photoshop will start without the Home screen.';
+    const answer = { ok: true, summary, details: { show, previous: result.previous } };
+    return { content: [{ type: 'text' as const, text: JSON.stringify(answer, null, 2) }] };
+  } catch (error) {
+    return toolException(error);
+  }
+}
 
 async function runScript(
   connection: PhotoshopConnection,
@@ -68,6 +129,25 @@ export function createStateTools(connection: PhotoshopConnection): ToolDefinitio
         },
       },
       handler: async (args) => getPreview(connection, args),
+    },
+    {
+      tool: {
+        name: 'photoshop_set_home_screen',
+        description:
+          'Turn the Photoshop Home screen on or off. Same setting as Preferences > General > "Auto Show the Home Screen". With it off, Photoshop starts in the editor, without the Home screen and its "What\'s new" pages.\n\n' +
+          'Use when: the user asks to stop the start screen, the "What\'s new" window or the tips on launch ("açılış ekranını kapat", "stop showing the home screen").\n' +
+          'Do NOT use when: the user did not ask for it. It changes their Photoshop settings for good. It does not close save prompts, sign-in or billing windows.\n\n' +
+          'Returns: JSON { ok, summary, details: { show, previous } }.\n' +
+          'Preconditions: none. Side effects: changes a Photoshop preference; open documents are not touched. Call again with the previous value to undo.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            show: { type: 'boolean', description: 'false hides the Home screen, true brings it back.' },
+          },
+          required: ['show'],
+        },
+      },
+      handler: async (args) => setHomeScreen(connection, args),
     },
     {
       tool: {

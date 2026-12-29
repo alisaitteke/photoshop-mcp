@@ -7,6 +7,7 @@ import {
   buildWindowsBridgeScript,
   decodeWindowsResultFile,
 } from '../src/platform/windows-script-bridge.js';
+import { HostUnavailableError, WindowsBridge } from '../src/platform/windows-bridge.js';
 import { WindowsExecutor } from '../src/platform/windows-executor.js';
 
 vi.mock('child_process', async (importOriginal) => {
@@ -98,6 +99,35 @@ describe('Windows cscript bridge encoding', () => {
   it('rejects a result that is not UTF-16', () => {
     const gbkMojibake = Buffer.from([0xb2, 0xe2, 0xca, 0xd4]);
     expect(() => decodeWindowsResultFile(gbkMojibake)).toThrow(/UTF-16/);
+  });
+});
+
+describe('WindowsExecutor without PowerShell', () => {
+  it('runs the script through cscript and does not try PowerShell again', async () => {
+    const run = vi
+      .spyOn(WindowsBridge.prototype, 'run')
+      .mockRejectedValue(new HostUnavailableError('spawn powershell ENOENT'));
+    execMock.mockImplementation((_command, options, callback) => {
+      writeFileSync(options.env[WINDOWS_RESULT_ENV] as string, utf16File('28.1.0'));
+      callback(null, { stdout: '', stderr: '' });
+    });
+    const executor = new WindowsExecutor() as unknown as ScriptRunner;
+    await expect(executor.executeScript('app.version', 5_000)).resolves.toBe('28.1.0');
+    await expect(executor.executeScript('app.version', 5_000)).resolves.toBe('28.1.0');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(execMock).toHaveBeenCalledTimes(2);
+    run.mockRestore();
+    execMock.mockReset();
+  });
+
+  it('does not send a script twice that Photoshop may have run', async () => {
+    const run = vi
+      .spyOn(WindowsBridge.prototype, 'run')
+      .mockRejectedValue(new Error('PowerShell host exited (3)'));
+    const executor = new WindowsExecutor() as unknown as ScriptRunner;
+    await expect(executor.executeScript('app.version', 5_000)).rejects.toThrow('exited (3)');
+    expect(execMock).not.toHaveBeenCalled();
+    run.mockRestore();
   });
 });
 

@@ -1,6 +1,6 @@
 # Available Tools
 
-**143 tools total** — 126 atomic `photoshop_*` tools plus 17 recipe `photoshop_recipe_*` workflows (single undo step each).
+**144 tools total** — 127 atomic `photoshop_*` tools plus 17 recipe `photoshop_recipe_*` workflows (single undo step each).
 
 Reference for all atomic `photoshop_*` MCP tools exposed by this server (parameters, examples, and return shapes).
 
@@ -40,6 +40,16 @@ Get Photoshop version information.
 ```javascript
 // Example: Get version details
 photoshop_get_version()
+```
+
+#### `photoshop_set_home_screen`
+Turn the Home screen on or off, the same setting as **Preferences > General > Auto Show the Home Screen**. With it off, Photoshop starts in the editor, without the Home screen and its "What's new" pages. The setting stays until it is changed again.
+
+**Parameters:**
+- `show` (boolean, required): `false` hides the Home screen
+
+```javascript
+photoshop_set_home_screen({ show: false })
 ```
 
 ### Document Management

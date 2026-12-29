@@ -9,6 +9,7 @@ export const DOCUMENT_ID_SCHEMA_EXCLUDES = new Set([
   'photoshop_ping',
   'photoshop_get_version',
   'photoshop_get_capabilities',
+  'photoshop_set_home_screen',
   'photoshop_list_documents',
   'photoshop_set_active_document',
   'photoshop_submit_feedback',

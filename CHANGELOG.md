@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `photoshop_set_home_screen` turns the Home screen and its "What's new" pages on or off.
+- Windows: a Photoshop message with a single button no longer stops every tool. It is closed and the tool result says what it was. Set `PSMCP_CLOSE_MESSAGES=0` to leave these messages open.
+- Windows: `photoshop_busy` names the open window and its buttons. A window that opens in the middle of a script ends the call after a few seconds instead of after the full timeout.
+
+### Changed
+
+- Windows: scripts go through one PowerShell process that stays open, instead of a new `cscript` per call. Simple calls take a third to a fifth of the time. It also works where Windows no longer includes VBScript; `cscript` stays as a fallback.
+
 ### Fixed
 
 - Windows: when a dialog is open in Photoshop, tools return `photoshop_busy` and say what to do. They returned `unknown` with an empty message before. A call that Photoshop rejects for a moment is sent again for up to two seconds.

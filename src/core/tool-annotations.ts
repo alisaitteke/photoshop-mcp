@@ -34,6 +34,7 @@ export const TOOL_ANNOTATIONS: Record<string, PhotoshopToolAnnotations> = {
   photoshop_get_state: read,
   photoshop_get_preview: edit(true),
   photoshop_get_capabilities: read,
+  photoshop_set_home_screen: edit(true),
 
   photoshop_create_document: edit(false),
   photoshop_get_document_info: read,

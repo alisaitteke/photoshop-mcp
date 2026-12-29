@@ -117,8 +117,9 @@ Error recovery contract
     cannot load scripts yet (ExtendScript "Error 52: I/O error"). Wait a few
     seconds and call \`photoshop_ping\` again until it succeeds. Do not treat
     it as a broken install.
-  - \`photoshop_busy\` (Windows) — a dialog is open in Photoshop or an edit is
-    not finished. The script did not run. Ask the user to close it, then ping.
+  - \`photoshop_busy\` (Windows) — the script did not run. If the message quotes
+    a window, tell the user what it says and ask them to answer it in Photoshop.
+    Otherwise Free Transform, crop or text editing is not finished. Then ping.
   - If \`photoshop_ping\` keeps returning \`extendscript_timeout\`, a dialog
     may be open in Photoshop (a save prompt or a warning). Scripts cannot
     close it; ask the user to dismiss it, then ping again.

@@ -44,7 +44,7 @@ flowchart TB
 | ----- | -------------- | --------- |
 | **MCP core** | Tool/prompt registry, session, MCP protocol | `src/core/` |
 | **Platform** | Photoshop detection, script execution | `src/platform/` |
-| **Tools** | 126 atomic + 17 recipe (143 total) | `src/tools/` |
+| **Tools** | 127 atomic + 17 recipe (144 total) | `src/tools/` |
 | **Prompt layer** | Server instructions, 23 MCP prompt templates | `src/prompts/` |
 | **Errors** | Structured envelopes for agent self-correction | `src/errors/envelope.ts` |
 | **Standalone UI** | Hono API, multi-provider agent, chat persistence | `src/ui/`, `web/` |
@@ -56,7 +56,7 @@ flowchart TB
 
 `PhotoshopMCPServer` wires the official MCP SDK with:
 
-- **143 tools** registered via `ToolRegistry` (atomic operations + outcome-oriented recipes + generative/neural AI).
+- **144 tools** registered via `ToolRegistry` (atomic operations + outcome-oriented recipes + generative/neural AI).
 - **24 prompts** via `PromptRegistry` (`prompts/list`, `prompts/get`).
 - **Server instructions** on `initialize` — workflow contract for host LLMs (state-before-action, prefer recipes, error recovery). See [`src/prompts/instructions.ts`](../src/prompts/instructions.ts).
 - **Structured error wrapping** — every tool handler passes through `wrapToolHandler` so failures return JSON with `code` and `suggested_next_tool` for agentic repair loops.
@@ -122,7 +122,7 @@ The UI restricts the agent to **Photoshop MCP tools only** — no shell, filesys
 
 ## Script jobs
 
-Photoshop runs one script at a time and answers nothing else meanwhile, and killing `osascript`/`cscript` on a timeout does not stop the JSX. So every `photoshop_execute_script` call is a job ([`src/platform/script-jobs.ts`](../src/platform/script-jobs.ts)): the script writes its own start, progress and result to `<temp folder>/photoshop-mcp-jobs/<job_id>/`, and `photoshop_get_script_job` only reads those files. `background: true` uses the same serial queue but returns the `job_id` at once. A running script cannot be cancelled from outside. Job folders are removed after 24 hours.
+Photoshop runs one script at a time and answers nothing else meanwhile, and killing `osascript` or the PowerShell process on a timeout does not stop the JSX. So every `photoshop_execute_script` call is a job ([`src/platform/script-jobs.ts`](../src/platform/script-jobs.ts)): the script writes its own start, progress and result to `<temp folder>/photoshop-mcp-jobs/<job_id>/`, and `photoshop_get_script_job` only reads those files. `background: true` uses the same serial queue but returns the `job_id` at once. A running script cannot be cancelled from outside. Job folders are removed after 24 hours.
 
 ---
 
