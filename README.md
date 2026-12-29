@@ -28,6 +28,18 @@ window. No code, no scripts, no IDE required.
 
 > **Note:** This is an unofficial, community-maintained project and is not affiliated with or endorsed by Adobe Inc.
 
+## What's new
+
+| Date | Version | What you get |
+| :-- | :-- | :-- |
+| **Dec 29** | 1.9 | Windows is about 3× faster, and Photoshop's own messages no longer stop the AI |
+| **Dec 29** | 1.8 | Whole folders in one go, cleaner cut-out edges, shapes, brush strokes, Camera Raw |
+| **Dec 23** | 1.7.40 | Generative Fill runs through Firefly's current command |
+| **Oct 1** | 1.7.31 | The Photoshop preview shows up inside the chat |
+| **Sep 28** | 1.7.23 | Instant edits with Jev, without an LLM call |
+
+[All changes](CHANGELOG.md)
+
 ## New: instant edits with Jev
 
 <p align="center">
