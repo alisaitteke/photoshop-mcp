@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import type { PhotoshopConnection } from '../../src/platform/connection.js';
@@ -99,6 +100,14 @@ export class FakeDocument {
   flattened = false;
   trimmed = false;
   masked = false;
+  /** Values of the last Camera Raw run. */
+  cameraRaw?: Record<string, unknown>;
+  /** Reads that fail before the document accepts edits. */
+  busyReads = 0;
+  get componentChannels() {
+    if (this.busyReads-- > 0) throw new Error('The command is not currently available.');
+    return [{ histogram: [1] }];
+  }
   private active: FakeLayer | undefined;
 
   constructor(
@@ -175,6 +184,7 @@ export class FakeDocument {
         layer: this.layers[0]?.name,
         layerVisible: this.layers[0]?.visible,
         layerGrouped: this.layers[0]?.grouped,
+        cameraRaw: this.cameraRaw,
       })
     );
   }
@@ -193,6 +203,10 @@ export class FakeApp {
   displayDialogs = 'ALL';
   preferences = {};
   failSaveFor?: string;
+  /** Set to make opened documents refuse edits for a while, as Camera Raw does. */
+  busyReads = 0;
+  tempDir = tmpdir();
+  refresh = () => undefined;
   imageSize = { width: 4000, height: 2000 };
 
   get documents() {
@@ -225,7 +239,9 @@ export class FakeApp {
       throw new Error("Could not open the file because it isn't valid");
     }
     const { width, height } = this.imageSize;
-    return this.add(new FakeDocument(this, basename(file.fsName), file.fsName, width, height));
+    const doc = this.add(new FakeDocument(this, basename(file.fsName), file.fsName, width, height));
+    doc.busyReads = this.busyReads;
+    return doc;
   }
   stringIDToTypeID(id: string): string {
     return id;
@@ -258,7 +274,11 @@ export class FakePhotoshop {
     if (failure) throw failure;
 
     const { app } = this;
-    const removeBackground = (id: string) => {
+    const executeAction = (id: string, desc?: { values: Record<string, unknown> }) => {
+      if (id === 'Adobe Camera Raw Filter') {
+        app.activeDocument.cameraRaw = desc!.values;
+        return;
+      }
       if (id !== 'removeBackground') throw new Error(`unexpected action ${id}`);
       if (!this.subjectFound) throw new Error('no subject');
       app.activeDocument.masked = true;
@@ -271,6 +291,16 @@ export class FakePhotoshop {
       get exists() {
         return existsSync(this.fsName);
       }
+      get displayName() {
+        return basename(this.fsName);
+      }
+      copy(target: string) {
+        copyFileSync(this.fsName, target);
+        return true;
+      }
+      remove() {
+        rmSync(this.fsName);
+      }
     }
     // The real suspendHistory evaluates its second argument in the caller's scope.
     const runnable = script.replace(
@@ -280,13 +310,23 @@ export class FakePhotoshop {
     const result = runInNewContext(runnable, {
       app,
       File: FakeFile,
-      $: { writeln: () => undefined },
+      $: { writeln: () => undefined, sleep: () => undefined },
       UnitValue: function (value: number) {
         return px(value);
       },
       ActionDescriptor: class {
+        values: Record<string, unknown> = {};
         putReference() {}
+        putString() {}
+        putEnumerated() {}
+        putDouble(key: string, value: number) {
+          this.values[key] = value;
+        }
+        putInteger(key: string, value: number) {
+          this.values[key] = value;
+        }
       },
+      Folder: { temp: { fsName: app.tempDir } },
       ActionReference: class {
         putEnumerated() {}
       },
@@ -298,7 +338,7 @@ export class FakePhotoshop {
       },
       stringIDToTypeID: (id: string) => id,
       charIDToTypeID: (id: string) => id,
-      executeAction: removeBackground,
+      executeAction,
       executeActionGet: () => ({ hasKey: () => app.activeDocument.masked }),
       ...Object.fromEntries(
         [

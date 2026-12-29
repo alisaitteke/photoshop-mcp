@@ -64,6 +64,7 @@ export const TOOL_ANNOTATIONS: Record<string, PhotoshopToolAnnotations> = {
   photoshop_scale_layer: harm(false),
   photoshop_move_layer: edit(false),
   photoshop_rotate_layer: harm(false),
+  photoshop_flip_layer: edit(false),
 
   photoshop_rasterize_layer: harm(false),
   photoshop_set_layer_opacity: edit(true),
@@ -81,6 +82,7 @@ export const TOOL_ANNOTATIONS: Record<string, PhotoshopToolAnnotations> = {
   photoshop_apply_motion_blur: harm(false),
   photoshop_apply_high_pass: harm(false),
   photoshop_apply_smart_blur: harm(false),
+  photoshop_reduce_noise: harm(false),
 
   photoshop_adjust_brightness_contrast: harm(false),
   photoshop_adjust_hue_saturation: harm(false),
@@ -96,6 +98,7 @@ export const TOOL_ANNOTATIONS: Record<string, PhotoshopToolAnnotations> = {
   photoshop_set_text_color: edit(true),
   photoshop_set_text_alignment: edit(true),
   photoshop_update_text_content: edit(true),
+  photoshop_get_text_layers: read,
   photoshop_set_text_style: edit(true),
   photoshop_set_text_ranges: edit(true),
 
@@ -151,6 +154,7 @@ export const TOOL_ANNOTATIONS: Record<string, PhotoshopToolAnnotations> = {
   photoshop_adjust_exposure: edit(false),
   photoshop_apply_photo_filter: edit(false),
   photoshop_apply_gradient_map: edit(false),
+  photoshop_camera_raw: edit(false),
 
   photoshop_list_datasets: read,
   photoshop_import_datasets: edit(false),
@@ -184,6 +188,7 @@ export const TOOL_ANNOTATIONS: Record<string, PhotoshopToolAnnotations> = {
   photoshop_recipe_passport_photo: edit(false),
   photoshop_recipe_csv_to_cards: edit(false),
   photoshop_recipe_sticker_outline: edit(true),
+  photoshop_recipe_reflection: edit(false),
 };
 
 export function withToolAnnotations(tool: Tool): Tool {

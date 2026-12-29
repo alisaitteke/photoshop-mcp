@@ -26,6 +26,8 @@ export interface FakeActionsOptions {
   selection?: boolean;
   /** Tracing the selection finds no outline. */
   emptyOutline?: boolean;
+  /** Action Manager properties of the document, as plain data. */
+  docProps?: Record<string, Plain>;
   /** Runs after an action is recorded; may throw or change state. */
   onAction?: (event: string, desc: Plain, ps: FakeActions) => void;
 }
@@ -272,6 +274,7 @@ export function fakeActions(options: FakeActionsOptions = {}) {
   (List.prototype as any).putObject = function (type: string, value: Plain) {
     this.data.push({ _obj: type, ...plain(value) });
   };
+  (Descriptor.prototype as any).getUnitDoubleType = () => 'pointsUnit';
   for (const name of ['Boolean', 'Double', 'Integer', 'String', 'UnitDoubleValue', 'EnumerationValue']) {
     (Descriptor.prototype as any)[`get${name}`] = function (key: string) {
       return this.read(key);
@@ -303,6 +306,9 @@ export function fakeActions(options: FakeActionsOptions = {}) {
     options.onAction?.(event, data, ps);
   };
   const executeActionGet = (ref: Reference) => {
+    if (options.docProps && ref.parts.some((part) => part.startsWith('document.'))) {
+      return new Descriptor(options.docProps);
+    }
     const id = ref.parts.map((part) => /^(?:layer|Lyr )\.(\d+)$/.exec(part)?.[1]).find(Boolean);
     const layer = id ? layers.find((candidate) => candidate.id === Number(id))! : active;
     return new Descriptor(layer.props);
@@ -349,6 +355,7 @@ export function fakeActions(options: FakeActionsOptions = {}) {
       UnitValue: (value: number) => px(value),
       stringIDToTypeID: (id: string) => id,
       charIDToTypeID: (id: string) => id,
+      typeIDToStringID: (id: string) => id,
       $: { sleep: () => undefined },
       ...Object.fromEntries(
         [

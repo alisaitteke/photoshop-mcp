@@ -2,6 +2,13 @@ import { ToolDefinition, ToolResult } from '../core/tool-registry.js';
 import { PhotoshopConnection } from '../platform/connection.js';
 import { PhotoshopAPIFactory } from '../api/photoshop-api.js';
 import { ExtendScriptSnippets } from '../api/extendscript.js';
+import {
+  invalidArguments,
+  LAYER_NAME_SCHEMA,
+  layerNameArg,
+  onTargetLayer,
+} from './layer-target.js';
+import { executeRecipe, heavyScriptTimeoutMs } from './recipes/_shared.js';
 
 export function createLayerTransformTools(connection: PhotoshopConnection): ToolDefinition[] {
   return [
@@ -103,7 +110,80 @@ export function createLayerTransformTools(connection: PhotoshopConnection): Tool
       },
       handler: async (args) => rotateLayer(connection, args),
     },
+    {
+      tool: {
+        name: 'photoshop_flip_layer',
+        description:
+          'Mirror one layer or group in place, left to right or top to bottom.\n\n' +
+          'Users often say: mirror this layer, flip horizontally, "katmanı aynala", "espelhar", 水平翻转.\n\n' +
+          'Use when: one layer must face the other way.\n' +
+          'Do NOT use when: the layer should turn by an angle — use photoshop_rotate_layer.\n' +
+          'Do NOT use when: a mirrored reflection below the object is wanted — use photoshop_recipe_reflection.\n\n' +
+          'Returns: JSON { ok, summary, details: { layer_name, axis, unlocked_background? } }.\n' +
+          'Preconditions: active document. Side effects: flips the whole layer around its own center, also when a selection is active; text, shapes and Smart Objects stay editable. A Background layer becomes a normal layer first. One history step; the same call again flips it back.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            axis: {
+              type: 'string',
+              enum: ['horizontal', 'vertical'],
+              description: 'horizontal swaps left and right, vertical swaps top and bottom.',
+            },
+            ...LAYER_NAME_SCHEMA,
+          },
+          required: ['axis'],
+        },
+      },
+      handler: async (args) => flipLayer(connection, args),
+    },
   ];
+}
+
+/** ExtendScript that mirrors the active layer. */
+export const FLIP_HELPER = `
+function __mcp_flip(axis) {
+  var ref = new ActionReference();
+  ref.putEnumerated(sTID('layer'), sTID('ordinal'), sTID('targetEnum'));
+  var desc = new ActionDescriptor();
+  desc.putReference(sTID('null'), ref);
+  desc.putEnumerated(sTID('axis'), sTID('orientation'), sTID(axis));
+  executeAction(sTID('flip'), desc, DialogModes.NO);
+}
+`;
+
+async function flipLayer(
+  connection: PhotoshopConnection,
+  args: Record<string, unknown>
+): Promise<ToolResult> {
+  const { axis } = args;
+  if (axis !== 'horizontal' && axis !== 'vertical') {
+    return invalidArguments('axis must be horizontal or vertical.');
+  }
+  const work = `
+    ${FLIP_HELPER}
+    var layer = target.layer;
+    var details = { layer_name: layer.name, axis: '${axis}' };
+    if (layer.isBackgroundLayer) {
+      layer.isBackgroundLayer = false;
+      layer = target.layer = doc.activeLayer;
+      details.layer_name = layer.name;
+      details.unlocked_background = true;
+    }
+    __mcp_withoutSelection(doc, function () { __mcp_flip('${axis}'); });
+    return {
+      ok: true,
+      summary: 'Flipped "' + layer.name + '" (${axis})',
+      undo_history_states_consumed: 1,
+      next_suggested_tool: 'photoshop_get_preview',
+      details: details
+    };
+  `;
+  return executeRecipe(
+    connection,
+    'Flip Layer',
+    onTargetLayer(layerNameArg(args), work),
+    heavyScriptTimeoutMs()
+  );
 }
 
 async function fitLayerToDocument(

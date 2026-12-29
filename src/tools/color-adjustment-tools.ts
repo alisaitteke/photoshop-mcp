@@ -1,7 +1,9 @@
 import { ToolDefinition, ToolResult } from '../core/tool-registry.js';
 import { PhotoshopConnection } from '../platform/connection.js';
 import { ExtendScriptSnippets } from '../api/extendscript.js';
+import type { GradientStop } from '../api/gradient-snippets.js';
 import {
+  atomicFailure,
   atomicFailureFromError,
   atomicSuccess,
   parseSnippetResult,
@@ -102,12 +104,29 @@ export function createColorAdjustmentTools(connection: PhotoshopConnection): Too
         name: 'photoshop_apply_gradient_map',
         description:
           'Create a Gradient Map adjustment layer (black→white by default) for duotone/B&W tonal remapping.\n\n' +
-          'Users often say: duotone look, gradient map B&W, remap tones.\n\n' +
+          'Users often say: duotone look, gradient map B&W, remap tones, "purple to orange duotone".\n\n' +
           'Returns: JSON { ok, summary, details: { layer_name, reverse } }.\n' +
           'Preconditions: active document. Side effects: adds a Gradient Map adjustment layer.',
         inputSchema: {
           type: 'object',
           properties: {
+            colors: {
+              type: 'array',
+              description:
+                'Colors from the darkest to the brightest tone, 2 to 10. Default: black and white. position (0-100) is optional; without it the colors are spread evenly.',
+              minItems: 2,
+              maxItems: 10,
+              items: {
+                type: 'object',
+                properties: {
+                  red: { type: 'number', minimum: 0, maximum: 255 },
+                  green: { type: 'number', minimum: 0, maximum: 255 },
+                  blue: { type: 'number', minimum: 0, maximum: 255 },
+                  position: { type: 'number', minimum: 0, maximum: 100 },
+                },
+                required: ['red', 'green', 'blue'],
+              },
+            },
             reverse: { type: 'boolean', description: 'Reverse the gradient (white→black)', default: false },
           },
         },
@@ -197,9 +216,38 @@ async function applyGradientMap(
   args: Record<string, unknown>
 ): Promise<ToolResult> {
   const reverse = args.reverse === true;
+  const stops = parseGradientColors(args.colors);
+  if (typeof stops === 'string') {
+    return atomicFailure({ ok: false, code: 'invalid_arguments', message: stops });
+  }
   return runAdjustmentSnippet(
     connection,
-    ExtendScriptSnippets.applyGradientMap(reverse),
+    ExtendScriptSnippets.applyGradientMap(stops, reverse),
     `Gradient Map adjustment layer created${reverse ? ' (reversed)' : ''}`
   );
+}
+
+/** Returns a message when the colors are not usable. */
+function parseGradientColors(value: unknown): GradientStop[] | string {
+  if (value === undefined || value === null) {
+    return [
+      { red: 0, green: 0, blue: 0, position: 0 },
+      { red: 255, green: 255, blue: 255, position: 100 },
+    ];
+  }
+  if (!Array.isArray(value) || value.length < 2 || value.length > 10) {
+    return 'colors needs 2 to 10 colors.';
+  }
+  const stops: GradientStop[] = [];
+  for (const [i, item] of (value as Array<Record<string, unknown> | null>).entries()) {
+    const stop = { position: (i / (value.length - 1)) * 100, ...item } as unknown as GradientStop;
+    const limits = { red: 255, green: 255, blue: 255, position: 100 };
+    for (const [key, max] of Object.entries(limits) as Array<[keyof GradientStop, number]>) {
+      if (typeof stop[key] !== 'number' || !(stop[key] >= 0 && stop[key] <= max)) {
+        return `colors[${i}].${key} must be between 0 and ${max}.`;
+      }
+    }
+    stops.push(stop);
+  }
+  return stops.sort((a, b) => a.position - b.position);
 }

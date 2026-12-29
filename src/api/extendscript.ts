@@ -3,7 +3,9 @@
  * ExtendScript is the legacy scripting API for Photoshop
  */
 
+import { isRawFile, needsHeicName, OPEN_FILE_HELPERS } from '../lib/raw-files.js';
 import { jsString, jsStringLiteral } from '../utils/js-string.js';
+import { GRADIENT_HELPERS, stopsLiteral, type GradientStop } from './gradient-snippets.js';
 
 /**
  * Helper functions for character/string ID conversion
@@ -573,6 +575,34 @@ function __mcp_readTextStyle(t) {
   return out;
 }
 
+/** The DOM has no paragraph direction. Works on the active text layer. */
+function __mcp_setTextDirection(direction) {
+  var id = stringIDToTypeID;
+  function layerRef(property) {
+    var ref = new ActionReference();
+    if (property) ref.putProperty(id('property'), id(property));
+    ref.putEnumerated(id('layer'), id('ordinal'), id('targetEnum'));
+    return ref;
+  }
+  var ranges = executeActionGet(layerRef('textKey')).getObjectValue(id('textKey')).getList(id('paragraphStyleRange'));
+  var changed = new ActionList();
+  for (var i = 0; i < ranges.count; i++) {
+    var range = ranges.getObjectValue(i);
+    var style = range.getObjectValue(id('paragraphStyle'));
+    style.putEnumerated(id('directionType'), id('directionType'), id(direction === 'rtl' ? 'dirRightToLeft' : 'dirLeftToRight'));
+    // The composer that shapes and orders Arabic and Hebrew.
+    if (direction === 'rtl') style.putEnumerated(id('textComposerEngine'), id('textComposerEngine'), id('textOptycaComposer'));
+    range.putObject(id('paragraphStyle'), id('paragraphStyle'), style);
+    changed.putObject(id('paragraphStyleRange'), range);
+  }
+  var text = new ActionDescriptor();
+  text.putList(id('paragraphStyleRange'), changed);
+  var desc = new ActionDescriptor();
+  desc.putReference(id('null'), layerRef(null));
+  desc.putObject(id('to'), id('textLayer'), text);
+  executeAction(id('set'), desc, DialogModes.NO);
+}
+
 function __mcp_applyTextStyle(t, opts) {
   if (!opts) return;
   if (opts.font) {
@@ -617,6 +647,7 @@ function __mcp_applyTextStyle(t, opts) {
     color.rgb.blue = opts.blue;
     t.color = color;
   }
+  if (opts.direction) __mcp_setTextDirection(opts.direction);
 }
 
 function __mcp_defaultRangeStyle(t) {
@@ -1432,20 +1463,31 @@ export const ExtendScriptSnippets = {
   /**
    * Open an image file as a new document
    */
-  openImage: (filePath: string) => `
-    var imageFile = new File("${jsString(filePath)}");
-    if (!imageFile.exists) {
-      throw new Error('Image file not found: ${jsString(filePath)}');
+  openImage: (filePath: string) => {
+    const raw = isRawFile(filePath);
+    return `
+    ${OPEN_FILE_HELPERS}
+    if (!new File(${jsStringLiteral(filePath)}).exists) {
+      throw new Error('Image file not found: ' + ${jsStringLiteral(filePath)});
     }
     
-    var doc = app.open(imageFile);
+    var doc = __mcp_openFile(${jsStringLiteral(filePath)}, ${needsHeicName(filePath)});
+    ${raw ? 'var ready = __mcp_waitUntilReady(doc, 15000);' : ''}
     return {
       id: doc.id,
       name: doc.name,
       width: doc.width.as('px'),
-      height: doc.height.as('px')
+      height: doc.height.as('px')${
+        raw
+          ? `,
+      raw: true,
+      bits_per_channel: String(doc.bitsPerChannel).replace('BitsPerChannelType.', ''),
+      ready: ready`
+          : ''
+      }
     };
-  `,
+  `;
+  },
 
   /**
    * Save document as PSD
@@ -4550,64 +4592,45 @@ export const ExtendScriptSnippets = {
     };
   `,
 
-  /**
-   * Gradient Map adjustment layer (black→white custom gradient by default).
-   */
-  applyGradientMap: (reverse: boolean) => `
+  /** Gradient Map adjustment layer. The first stop replaces the darkest tones. */
+  applyGradientMap: (stops: GradientStop[], reverse: boolean) => `
     ${helperFunctions}
+    ${GRADIENT_HELPERS}
 
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
     app.displayDialogs = DialogModes.NO;
 
-    function grayStop(location, grayValue) {
-      var stop = new ActionDescriptor();
-      var gray = new ActionDescriptor();
-      gray.putDouble(cTID('Gry '), grayValue);
-      stop.putObject(cTID('Clr '), cTID('Grsc'), gray);
-      stop.putEnumerated(cTID('Type'), cTID('Clry'), cTID('UsrS'));
-      stop.putInteger(cTID('Lctn'), location);
-      stop.putInteger(cTID('Mdpn'), 50);
-      return stop;
-    }
-    function xferStop(location) {
-      var stop = new ActionDescriptor();
-      stop.putUnitDouble(cTID('Opct'), cTID('#Prc'), 100);
-      stop.putInteger(cTID('Lctn'), location);
-      stop.putInteger(cTID('Mdpn'), 50);
-      return stop;
-    }
-
-    var grad = new ActionDescriptor();
-    grad.putString(cTID('Nm  '), 'MCP Gradient Map');
-    grad.putEnumerated(cTID('GrdF'), cTID('GrdF'), cTID('CstS'));
-    grad.putDouble(cTID('Intr'), 4096);
-    var colors = new ActionList();
-    colors.putObject(cTID('Clrt'), grayStop(${reverse ? '4096' : '0'}, 0));
-    colors.putObject(cTID('Clrt'), grayStop(${reverse ? '0' : '4096'}, 100));
-    grad.putList(cTID('Clrs'), colors);
-    var xfer = new ActionList();
-    xfer.putObject(cTID('TrnS'), xferStop(0));
-    xfer.putObject(cTID('TrnS'), xferStop(4096));
-    grad.putList(cTID('Trns'), xfer);
-
-    var desc = new ActionDescriptor();
-    var ref = new ActionReference();
-    ref.putClass(sTID('adjustmentLayer'));
-    desc.putReference(sTID('null'), ref);
-    var using = new ActionDescriptor();
-    var gm = new ActionDescriptor();
-    gm.putObject(cTID('Grad'), cTID('Grdn'), grad);
-    using.putObject(sTID('type'), sTID('gradientMapClass'), gm);
-    desc.putObject(sTID('using'), sTID('adjustmentLayer'), using);
-    executeAction(sTID('make'), desc, DialogModes.NO);
+    var content = new ActionDescriptor();
+    content.putObject(sTID('gradient'), sTID('gradientClassEvent'), __mcp_gradientDesc('MCP Gradient Map', ${stopsLiteral(stops)}));
+    content.putBoolean(sTID('reverse'), ${reverse});
+    var layer = __mcp_makeContentLayer('adjustmentLayer', 'gradientMapClass', content);
 
     return {
       created: true,
-      layer_name: app.activeDocument.activeLayer.name,
-      reverse: ${reverse ? 'true' : 'false'}
+      layer_name: layer.name,
+      reverse: ${reverse}
     };
+  `,
+
+  /** Gradient fill layer: colours, stops and angle stay editable in Photoshop. */
+  createGradientFillLayer: (stops: GradientStop[], angle: number) => `
+    ${helperFunctions}
+    ${GRADIENT_HELPERS}
+
+    if (app.documents.length === 0) {
+      throw new Error('No active document');
+    }
+    app.displayDialogs = DialogModes.NO;
+
+    var content = new ActionDescriptor();
+    content.putUnitDouble(sTID('angle'), sTID('angleUnit'), ${angle});
+    content.putEnumerated(sTID('type'), sTID('gradientType'), sTID('linear'));
+    content.putObject(sTID('gradient'), sTID('gradientClassEvent'), __mcp_gradientDesc('MCP Gradient', ${stopsLiteral(stops)}));
+    var layer = __mcp_makeContentLayer('contentLayer', 'gradientLayer', content);
+
+    return { created: true, layer_id: layer.id, layer_name: layer.name };
   `,
 
   /**

@@ -2,7 +2,18 @@ import { readdir, stat } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join, normalize } from 'node:path';
 import { runWithDocumentId } from '../../core/document-target.js';
 import type { ToolResult } from '../../core/tool-registry.js';
+import {
+  cameraRawFilterScript,
+  parseCameraRawSettings,
+  type CameraRawSettings,
+} from '../../lib/camera-raw.js';
 import { resolveExportPath } from '../../lib/export-paths.js';
+import {
+  isRawFile,
+  needsHeicName,
+  OPEN_FILE_HELPERS,
+  RAW_EXTENSIONS,
+} from '../../lib/raw-files.js';
 import type { PhotoshopConnection } from '../../platform/connection.js';
 import { BATCH_SCRIPT_TIMEOUT_MS } from '../../platform/script-timeout.js';
 import { clampInt, toolFailure } from '../recipes/_shared.js';
@@ -18,9 +29,12 @@ import {
   type BatchItem,
 } from './_shared.js';
 
-const IMAGE_EXTS = new Set(
-  ['jpg', 'jpeg', 'png', 'tif', 'tiff', 'webp', 'bmp', 'gif', 'psd', 'psb'].map((e) => `.${e}`)
-);
+const IMAGE_EXTS = new Set([
+  ...'jpg jpeg png tif tiff webp bmp gif psd psb heic heif hif'.split(' ').map((e) => `.${e}`),
+  ...RAW_EXTENSIONS,
+]);
+/** Time for Camera Raw to finish rendering a file it has opened. */
+const RAW_READY_MS = 30_000;
 const MAX_SIDE_PX = 30_000;
 
 interface Options {
@@ -31,6 +45,7 @@ interface Options {
   allowUpscale: boolean;
   removeBackground: boolean;
   cutout: Record<string, unknown>;
+  cameraRaw: CameraRawSettings | null;
   suffix: string;
 }
 
@@ -84,6 +99,8 @@ export async function processImages(
   }
   const cutoutOptions = parseCutoutOptions(cutout as Record<string, unknown>);
   if (typeof cutoutOptions === 'string') return invalidArguments(`cutout: ${cutoutOptions}`);
+  const cameraRaw = args.camera_raw == null ? null : parseCameraRawSettings(args.camera_raw);
+  if (typeof cameraRaw === 'string') return invalidArguments(`camera_raw: ${cameraRaw}`);
   if (running) {
     return toolFailure({
       ok: false,
@@ -129,6 +146,7 @@ export async function processImages(
       allowUpscale: args.allow_upscale === true,
       removeBackground: args.remove_background === true,
       cutout: cutout as Record<string, unknown>,
+      cameraRaw,
       suffix,
     };
 
@@ -187,7 +205,7 @@ async function processOne(
 
   let opened: Record<string, unknown>;
   try {
-    opened = await run(openScript(source, options.removeBackground));
+    opened = await run(openScript(source, options));
   } catch (error) {
     return failed(error, true);
   }
@@ -270,17 +288,20 @@ async function removeBackground(
  * app.open() returns the existing document when the file is already open.
  * Working on a duplicate then keeps the user's document out of the batch.
  */
-function openScript(source: string, singleLayer: boolean): string {
+function openScript(source: string, { removeBackground, cameraRaw }: Options): string {
+  const singleLayer = removeBackground || cameraRaw !== null;
   return `
+    ${OPEN_FILE_HELPERS}
     var previousId = app.documents.length > 0 ? app.activeDocument.id : 0;
     var openIds = {};
     for (var i = 0; i < app.documents.length; i++) openIds[app.documents[i].id] = true;
     var doc = null;
     var owned = false;
     try {
-      doc = app.open(new File(${fileLiteral(source)}));
+      doc = __mcp_openFile(${fileLiteral(source)}, ${needsHeicName(source)});
       var alreadyOpen = openIds[doc.id] === true;
       owned = !alreadyOpen;
+      ${isRawFile(source) ? `if (!__mcp_waitUntilReady(doc, ${RAW_READY_MS})) throw new Error('Camera Raw did not finish opening the file.');` : ''}
       var layered = doc.layers.length > 1 || doc.layers[0].typename === 'LayerSet';
       if (alreadyOpen || (${singleLayer} && layered)) {
         var original = doc;
@@ -290,6 +311,7 @@ function openScript(source: string, singleLayer: boolean): string {
         app.activeDocument = doc;
       }
       if (doc.mode !== DocumentMode.RGB) doc.changeMode(ChangeMode.RGB);
+      ${cameraRaw ? cameraRawFilterScript(cameraRaw) : ''}
       return { ok: true, doc_id: doc.id, previous_id: previousId, already_open: alreadyOpen };
     } catch (e) {
       var message = __mcp_error(e);

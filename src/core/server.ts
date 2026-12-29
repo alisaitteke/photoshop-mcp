@@ -46,6 +46,7 @@ import { createGenerativeTools } from '../tools/generative-tools.js';
 import { createNeuralTools } from '../tools/neural-tools.js';
 import { createShapeTools } from '../tools/shape-tools.js';
 import { createStyleTools } from '../tools/style-tools.js';
+import { createCameraRawTools } from '../tools/camera-raw-tools.js';
 import { createColorAdjustmentTools } from '../tools/color-adjustment-tools.js';
 import { createDataTools } from '../tools/data-tools.js';
 import { createStackTools } from '../tools/stack-tools.js';
@@ -144,6 +145,7 @@ export class PhotoshopMCPServer {
     this.registerToolDefinitions(createShapeTools(connection));
     this.registerToolDefinitions(createStyleTools(connection));
     this.registerToolDefinitions(createColorAdjustmentTools(connection));
+    this.registerToolDefinitions(createCameraRawTools(connection));
     this.registerToolDefinitions(createDataTools(connection));
     this.registerToolDefinitions(createStackTools(connection));
     this.registerToolDefinitions(createExportTools(connection));

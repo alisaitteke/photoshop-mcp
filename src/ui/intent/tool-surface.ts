@@ -3,6 +3,7 @@ import { TOOL_ANNOTATIONS } from '../../core/tool-annotations.js';
 import { createActionTools } from '../../tools/action-tools.js';
 import { createAdjustmentTools } from '../../tools/adjustment-tools.js';
 import { createArtboardTools } from '../../tools/artboard-tools.js';
+import { createCameraRawTools } from '../../tools/camera-raw-tools.js';
 import { createColorAdjustmentTools } from '../../tools/color-adjustment-tools.js';
 import { createDataTools } from '../../tools/data-tools.js';
 import { createDocumentTools } from '../../tools/document-tools.js';
@@ -73,6 +74,7 @@ export function listToolSurfaces(): ToolSurface[] {
     ...createShapeTools(connection),
     ...createStyleTools(connection),
     ...createColorAdjustmentTools(connection),
+    ...createCameraRawTools(connection),
     ...createDataTools(connection),
     ...createStackTools(connection),
     ...createExportTools(connection),

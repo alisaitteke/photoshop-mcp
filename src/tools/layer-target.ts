@@ -14,6 +14,31 @@ export function layerNameArg(args: Record<string, unknown>): string {
   return typeof args.layer_name === 'string' ? args.layer_name.trim() : '';
 }
 
+/**
+ * Requires CUTOUT_HELPERS. For edits that would otherwise touch only the selected pixels,
+ * or that drop the selection of the user.
+ */
+export const WITHOUT_SELECTION_HELPER = `
+function __mcp_withoutSelection(doc, work) {
+  var saved = null;
+  if (__mcp_hasSel(doc)) {
+    saved = doc.channels.add();
+    doc.selection.store(saved);
+    __mcp_targetPixels(doc);
+    __mcp_deselect(doc);
+  }
+  try {
+    return work();
+  } finally {
+    if (saved) {
+      doc.selection.load(saved);
+      saved.remove();
+      try { __mcp_targetPixels(doc); } catch (eTarget) {}
+    }
+  }
+}
+`;
+
 export function invalidArguments(message: string) {
   return toolFailure({ ok: false, code: 'invalid_arguments', message });
 }
@@ -36,6 +61,7 @@ export function onTargetLayer(layerName: string, work: string): string {
   return `
     ${MCP_SMART_OBJECT_HELPERS}
     ${CUTOUT_HELPERS}
+    ${WITHOUT_SELECTION_HELPER}
     app.displayDialogs = DialogModes.NO;
     var doc = app.activeDocument;
     var layerName = ${jsStringLiteral(layerName)};

@@ -10,6 +10,8 @@ import {
   parseTextRangesArg,
   parseTextStyleArgs,
 } from './text-style-options.js';
+import { textListingScript } from '../api/text-listing.js';
+import { clampInt } from './recipes/_shared.js';
 
 export function createTextTools(connection: PhotoshopConnection): ToolDefinition[] {
   return [
@@ -177,9 +179,33 @@ export function createTextTools(connection: PhotoshopConnection): ToolDefinition
     },
     {
       tool: {
+        name: 'photoshop_get_text_layers',
+        description:
+          'Read the type settings of text layers: text, font, size, line height, tracking, color, alignment and mixed styles inside one layer.\n\n' +
+          'Users often say: which font is this, what size is the heading, read the typography, turn this design into CSS, "hangi font", 读取字体.\n\n' +
+          'Use when: exact type values are needed, for example to rebuild a design in code or to match another layer.\n' +
+          'Do NOT use when: text in pixels must be recognized; this reads live text layers only.\n\n' +
+          'Returns: JSON { ok, summary, details: { total, returned, next_offset?, resolution, layers: [{ id, name, visible, text, kind, alignment, direction, styles: [{ from, to, font, family, style, size_pt, size_px, line_height_px, auto_leading, tracking, color }] }] } }. Sizes include free transform scaling; size_px and line_height_px are document pixels. from is inclusive, to is exclusive. color is left out for CMYK text.\n' +
+          'Preconditions: active document. Side effects: none; hidden layers are read too and the active layer does not change.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            layer_name: {
+              type: 'string',
+              description: 'Exact layer name. Default: every text layer, top first.',
+            },
+            limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 },
+            offset: { type: 'integer', minimum: 0, default: 0 },
+          },
+        },
+      },
+      handler: async (args) => getTextLayers(connection, args),
+    },
+    {
+      tool: {
         name: 'photoshop_set_text_style',
         description:
-          'Set layer-wide typography on the active text layer: tracking, leading, point vs paragraph box, alignment, font, size, color.\n\n' +
+          'Set layer-wide typography on the active text layer: tracking, leading, point vs paragraph box, alignment, reading direction, font, size, color.\n\n' +
           'Users often say: letter spacing, tracking, line height, leading, text box width, paragraph text, 字间距, 行高, 文本框.\n\n' +
           'Use when: tightening/loosening type, setting line height, converting to a wrapped paragraph box, or batching several text attributes in one undo-friendly call.\n' +
           'Do NOT use when: creating a new layer — pass the same fields on photoshop_create_text_layer.\n' +
@@ -230,6 +256,12 @@ export function createTextTools(connection: PhotoshopConnection): ToolDefinition
                 'FULLYJUSTIFIED',
               ],
               description: 'Justification (same enum as photoshop_set_text_alignment)',
+            },
+            direction: {
+              type: 'string',
+              enum: ['ltr', 'rtl'],
+              description:
+                'Reading direction of the paragraphs. rtl for Arabic, Hebrew and similar scripts.',
             },
             fontName: {
               type: 'string',
@@ -558,6 +590,47 @@ async function updateTextContent(
       ],
       isError: true,
     };
+  }
+}
+
+async function getTextLayers(
+  connection: PhotoshopConnection,
+  args: Record<string, unknown>
+): Promise<ToolResult> {
+  const layerName = typeof args.layer_name === 'string' && args.layer_name ? args.layer_name : undefined;
+  const limit = clampInt(args.limit, 1, 200, 50);
+  const offset = clampInt(args.offset, 0, Number.MAX_SAFE_INTEGER, 0);
+  try {
+    const raw = await runSnippet(connection, textListingScript({ layerName, limit, offset }));
+    const page = parseSnippetResult(raw) as {
+      total: number;
+      resolution: number;
+      layers: unknown[];
+    } | null;
+    if (!page) return atomicFailureFromError(new Error(`Unparseable text layers: ${String(raw)}`));
+    if (page.total === 0 && layerName) {
+      return atomicFailure({
+        ok: false,
+        code: 'layer_not_found',
+        message: `No text layer is named "${layerName}".`,
+        suggested_next_tool: 'photoshop_get_layers',
+      });
+    }
+    const returned = page.layers.length;
+    const next = offset + returned;
+    return atomicSuccess(
+      `Read ${returned} of ${page.total} text layers`,
+      {
+        total: page.total,
+        returned,
+        ...(next < page.total ? { next_offset: next } : {}),
+        resolution: page.resolution,
+        layers: page.layers,
+      },
+      'photoshop_get_state'
+    );
+  } catch (error) {
+    return atomicFailureFromError(error);
   }
 }
 

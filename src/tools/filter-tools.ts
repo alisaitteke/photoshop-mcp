@@ -1,7 +1,7 @@
 import { ToolDefinition, ToolResult } from '../core/tool-registry.js';
 import { PhotoshopConnection } from '../platform/connection.js';
 import { PhotoshopAPIFactory } from '../api/photoshop-api.js';
-import { ExtendScriptSnippets } from '../api/extendscript.js';
+import { ExtendScriptSnippets, MCP_PIXEL_EDIT_HELPERS } from '../api/extendscript.js';
 import {
   atomicFailureFromError,
   atomicSuccess,
@@ -11,6 +11,8 @@ import {
   withVisibleChangeWarning,
 } from './atomic-shared.js';
 import { heavyScriptTimeoutMs } from '../platform/script-timeout.js';
+import { failExpression, LAYER_NAME_SCHEMA, layerNameArg, onTargetLayer } from './layer-target.js';
+import { clampInt, executeRecipe } from './recipes/_shared.js';
 
 const SMART_BLUR_MODES = ['NORMAL', 'EDGEONLY', 'OVERLAYEDGE'] as const;
 const SMART_BLUR_QUALITIES = ['LOW', 'MEDIUM', 'HIGH'] as const;
@@ -211,7 +213,105 @@ export function createFilterTools(connection: PhotoshopConnection): ToolDefiniti
       },
       handler: async (args) => applySmartBlur(connection, args),
     },
+    {
+      tool: {
+        name: 'photoshop_reduce_noise',
+        description:
+          'Remove grain and color noise from a layer with the Reduce Noise filter.\n\n' +
+          'Users often say: denoise, remove grain, clean up a night photo, "gürültüyü azalt", 降噪.\n\n' +
+          'Use when: a photo is grainy, or has color speckles or JPEG blocks.\n' +
+          'Do NOT use when: noise should be added (photoshop_apply_noise) or light and color need correction in the same step (photoshop_camera_raw).\n\n' +
+          'Returns: JSON { ok, summary, details: { layer_name, smart_filter, visible_change } }.\n' +
+          'Preconditions: pixel layer or Smart Object; 8 or 16 bits per channel. Side effects: changes the pixels of a pixel layer; on a Smart Object it adds an editable smart filter. An active selection limits the effect. One history step.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            strength: {
+              type: 'integer',
+              description: 'Brightness noise to remove.',
+              minimum: 0,
+              maximum: 10,
+              default: 6,
+            },
+            preserve_details: {
+              type: 'integer',
+              description: 'Percent. Higher keeps hair and texture but leaves more noise.',
+              minimum: 0,
+              maximum: 100,
+              default: 60,
+            },
+            color_noise: {
+              type: 'integer',
+              description: 'Color speckles to remove, percent.',
+              minimum: 0,
+              maximum: 100,
+              default: 45,
+            },
+            sharpen_details: {
+              type: 'integer',
+              description: 'Percent.',
+              minimum: 0,
+              maximum: 100,
+              default: 25,
+            },
+            remove_jpeg_artifacts: { type: 'boolean', default: false },
+            ...LAYER_NAME_SCHEMA,
+          },
+        },
+      },
+      handler: async (args) => reduceNoise(connection, args),
+    },
   ];
+}
+
+async function reduceNoise(
+  connection: PhotoshopConnection,
+  args: Record<string, unknown>
+): Promise<ToolResult> {
+  const work = `
+    ${MCP_PIXEL_EDIT_HELPERS}
+    var layer = target.layer;
+    if (layer.typename === 'LayerSet' || (layer.kind !== LayerKind.NORMAL && layer.kind !== LayerKind.SMARTOBJECT)) {
+      ${failExpression('unsupported_layer_kind', `'"' + layer.name + '" is not a pixel layer or Smart Object.'`)}
+    }
+    if (doc.bitsPerChannel === BitsPerChannelType.THIRTYTWO) {
+      ${failExpression('unsupported_color_mode', `'Reduce Noise does not work in 32-bit documents.'`, 'photoshop_get_state')}
+    }
+    var composite = new ActionReference();
+    composite.putEnumerated(sTID('channel'), sTID('channel'), sTID('composite'));
+    var overall = new ActionDescriptor();
+    overall.putReference(sTID('channel'), composite);
+    overall.putInteger(sTID('amount'), ${clampInt(args.strength, 0, 10, 6)});
+    overall.putInteger(sTID('edgeFidelity'), ${clampInt(args.preserve_details, 0, 100, 60)});
+    var channels = new ActionList();
+    channels.putObject(sTID('channelDenoiseParams'), overall);
+    var desc = new ActionDescriptor();
+    desc.putUnitDouble(sTID('colorNoise'), sTID('percentUnit'), ${clampInt(args.color_noise, 0, 100, 45)});
+    desc.putUnitDouble(sTID('sharpen'), sTID('percentUnit'), ${clampInt(args.sharpen_details, 0, 100, 25)});
+    desc.putBoolean(sTID('removeJPEGArtifact'), ${args.remove_jpeg_artifacts === true});
+    desc.putList(sTID('channelDenoise'), channels);
+    desc.putString(sTID('preset'), 'Default');
+    var before = __mcp_visibleHistogram();
+    executeAction(sTID('denoise'), desc, DialogModes.NO);
+    var after = __mcp_visibleHistogram();
+    return {
+      ok: true,
+      summary: 'Reduced noise on "' + layer.name + '"',
+      undo_history_states_consumed: 1,
+      next_suggested_tool: 'photoshop_get_preview',
+      details: {
+        layer_name: layer.name,
+        smart_filter: layer.kind === LayerKind.SMARTOBJECT,
+        visible_change: before === null ? null : before !== after
+      }
+    };
+  `;
+  return executeRecipe(
+    connection,
+    'Reduce Noise',
+    onTargetLayer(layerNameArg(args), work),
+    heavyScriptTimeoutMs()
+  );
 }
 
 async function runFilterSnippet(
