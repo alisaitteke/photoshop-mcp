@@ -1331,8 +1331,10 @@ export const ExtendScriptSnippets = {
    * Place an image file as a layer.
    * x/y are absolute canvas coordinates for the placed layer's top-left bound
    * (not an offset from Photoshop's default centered Place).
+   * Photoshop scales a placed file to its print size and to fit the canvas, and the
+   * layer bounds leave out transparent margins. originalSize undoes both.
    */
-  placeImage: (filePath: string, x = 0, y = 0) => `
+  placeImage: (filePath: string, x = 0, y = 0, originalSize = false) => `
     ${helperFunctions}
     ${getContextInfo}
     
@@ -1359,18 +1361,59 @@ export const ExtendScriptSnippets = {
     
     executeAction(cTID('Plc '), desc, DialogModes.NO);
 
+    /** The whole placed image, transparent margins included. */
+    function placedImage() {
+      var ref = new ActionReference();
+      ref.putProperty(sTID('property'), sTID('smartObjectMore'));
+      ref.putEnumerated(sTID('layer'), sTID('ordinal'), sTID('targetEnum'));
+      var more = executeActionGet(ref).getObjectValue(sTID('smartObjectMore'));
+      var corners = more.getList(sTID('transform'));
+      var size = more.getObjectValue(sTID('size'));
+      var box = {
+        x: corners.getDouble(0),
+        y: corners.getDouble(1),
+        width: corners.getDouble(2) - corners.getDouble(0),
+        height: corners.getDouble(5) - corners.getDouble(1)
+      };
+      box.scale = box.width / size.getDouble(sTID('width')) * 100;
+      return box;
+    }
+    function hundredths(value) { return Math.round(value * 100) / 100; }
+
     var layer = app.activeDocument.activeLayer;
-    var placedBounds = layer.bounds;
-    var left = placedBounds[0].as('px');
-    var top = placedBounds[1].as('px');
-    layer.translate(targetX - left, targetY - top);
+    var image = null;
+    try { image = placedImage(); } catch (eImage) {}
+    if (${originalSize}) {
+      if (!image) {
+        layer.remove();
+        throw new Error('original_size needs the placed file to be a Smart Object. Turn on "Always Create Smart Objects when Placing" in the Photoshop preferences (General).');
+      }
+      if (Math.abs(image.scale - 100) > 0.01) {
+        layer.resize(10000 / image.scale, 10000 / image.scale, AnchorPosition.MIDDLECENTER);
+        image = placedImage();
+      }
+      layer.translate(UnitValue(targetX - image.x, 'px'), UnitValue(targetY - image.y, 'px'));
+    } else {
+      var placedBounds = layer.bounds;
+      layer.translate(targetX - placedBounds[0].as('px'), targetY - placedBounds[1].as('px'));
+    }
     
     var result = {
       placed: true,
       filePath: "${jsString(filePath)}",
-      position: { x: targetX, y: targetY, semantics: 'absolute_top_left' },
+      position: { x: targetX, y: targetY, semantics: '${originalSize ? 'image_top_left' : 'absolute_top_left'}' },
       context: getContextInfo()
     };
+    if (image) {
+      image = placedImage();
+      result.scale_percent = hundredths(image.scale);
+      result.image_bounds = {
+        x: hundredths(image.x),
+        y: hundredths(image.y),
+        width: hundredths(image.width),
+        height: hundredths(image.height)
+      };
+    }
     try {
       result.layerName = layer.name;
       var bounds = layer.bounds;
@@ -1518,7 +1561,7 @@ export const ExtendScriptSnippets = {
    * selection, otherwise select the whole canvas, fill, then deselect.
    * Background / fully-locked layers cannot be filled, so fail clearly.
    */
-  fillLayer: (red: number, green: number, blue: number) => `
+  fillLayer: (red: number, green: number, blue: number, requireSelection = false) => `
     ${helperFunctions}
     ${MCP_PIXEL_EDIT_HELPERS}
     if (app.documents.length === 0) {
@@ -1534,6 +1577,20 @@ export const ExtendScriptSnippets = {
     if (layer.kind === LayerKind.TEXT) {
       throw new Error('Cannot fill a text layer. Rasterize it first.');
     }
+    // selection.bounds throws for a selection that is under 50% everywhere, so ask the document.
+    var hadSelection = false;
+    try {
+      var selectionRef = new ActionReference();
+      selectionRef.putProperty(sTID('property'), sTID('selection'));
+      selectionRef.putEnumerated(sTID('document'), sTID('ordinal'), sTID('targetEnum'));
+      hadSelection = executeActionGet(selectionRef).hasKey(sTID('selection'));
+    } catch (e) {
+      try { hadSelection = doc.selection.bounds != null; } catch (eBounds) {}
+    }
+
+    if (!hadSelection && ${requireSelection}) {
+      throw new Error('selection_required: there is no selection, so this would have filled the whole layer. A selection smaller than a pixel counts as none.');
+    }
     var rasterized = false;
     if (layer.kind === LayerKind.SMARTOBJECT) {
       layer.rasterize(RasterizeType.ENTIRELAYER);
@@ -1546,13 +1603,6 @@ export const ExtendScriptSnippets = {
     color.rgb.green = ${green};
     color.rgb.blue = ${blue};
 
-    var hadSelection = false;
-    try {
-      hadSelection = doc.selection.bounds != null;
-    } catch (e) {
-      hadSelection = false;
-    }
-
     if (!hadSelection) {
       doc.selection.selectAll();
     }
@@ -1564,6 +1614,7 @@ export const ExtendScriptSnippets = {
     return {
       visible_change: visibleChange,
       filled: true,
+      filled_area: hadSelection ? 'selection' : 'layer',
       rasterized: rasterized,
       layerName: layer.name,
       color: { red: ${red}, green: ${green}, blue: ${blue} }

@@ -156,7 +156,8 @@ export function createLayerTools(connection: PhotoshopConnection): ToolDefinitio
           'Do NOT use when: the selection should be filled with surrounding content — use photoshop_content_aware_fill.\n' +
           'Do NOT use when: the active layer is text — rasterize with photoshop_rasterize_layer first, or recolor type with photoshop_set_text_color.\n' +
           'A smart object is rasterized in place and then filled. No extra layer is created.\n\n' +
-          'Returns: the RGB color applied.\n' +
+          'When only the selection may change, pass require_selection: true. Without it, a selection that turned out empty means the whole layer is filled.\n\n' +
+          'Returns: the RGB color applied and whether it went to the selection or the whole layer.\n' +
           'Preconditions: active document and an unlocked non-text layer. Side effects: overwrites those pixels. The same color on the same pixels is idempotent. Reversible with photoshop_undo.',
         inputSchema: {
           type: 'object',
@@ -178,6 +179,11 @@ export function createLayerTools(connection: PhotoshopConnection): ToolDefinitio
               description: 'Blue component (0-255)',
               minimum: 0,
               maximum: 255,
+            },
+            require_selection: {
+              type: 'boolean',
+              description: 'Fail instead of filling the whole layer when nothing is selected.',
+              default: false,
             },
           },
           required: ['red', 'green', 'blue'],
@@ -413,14 +419,14 @@ async function fillLayer(
     const apiFactory = new PhotoshopAPIFactory(connection);
     const api = await apiFactory.createAPI();
 
-    const script = ExtendScriptSnippets.fillLayer(red, green, blue);
-    await api.executeScript(script);
+    const script = ExtendScriptSnippets.fillLayer(red, green, blue, args.require_selection === true);
+    const area = parseSnippetResult(await api.executeScript(script))?.filled_area;
 
     return {
       content: [
         {
           type: 'text' as const,
-          text: `Layer filled with RGB(${red}, ${green}, ${blue})`,
+          text: `${area === 'selection' ? 'Selection' : 'Whole layer'} filled with RGB(${red}, ${green}, ${blue})`,
         },
       ],
     };

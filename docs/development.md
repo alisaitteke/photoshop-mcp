@@ -50,10 +50,10 @@ Neural Filters (`photoshop_neural_filter`) require the companion plugin in `uxp-
 
 1. Install [Adobe UXP Developer Tools](https://developer.adobe.com/photoshop/uxp/2022/guides/devtool/).
 2. **Add Plugin** → select `uxp-plugin/manifest.json` in this repo → **Load** (or **Load & Watch**) from the plugin's ••• menu. After `manifest.json` changes, **Unload** then **Load** again (not Reload).
-3. Open the **MCP Bridge** panel in Photoshop (keeps polling the MCP server on `127.0.0.1:38452`).
+3. Open the **MCP Bridge** panel in Photoshop (keeps polling the MCP servers on `127.0.0.1:38452` to `38461`).
 4. Start `photoshop-mcp` or the web UI — the server starts the bridge HTTP listener automatically.
 
-Override port with `PHOTOSHOP_UXP_BRIDGE_PORT` (default `38452`).
+A second MCP server takes the next free port, and the plugin finds it within two seconds. Set the first port with `PHOTOSHOP_UXP_BRIDGE_PORT` (default `38452`); outside `38452` to `38461`, change `FIRST_PORT` in `uxp-plugin/main.js` and the ports in its `manifest.json` too.
 
 The bridge `/health` endpoint reports `plugin_polling`, which is `true` only while the panel is actually connected: a poll within the last ~3s (the panel polls every 400ms), a result posted within the last ~3s, or a bridge command the plugin picked up and is still executing (its poll loop pauses while a command runs). This is the signal behind the `uxp_bridge_reachable` capability — a plain HTTP 200 from `/health` only proves the Node server is listening, not that Photoshop is connected.
 

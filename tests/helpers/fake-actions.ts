@@ -82,8 +82,9 @@ export function fakeActions(options: FakeActionsOptions = {}) {
       layers.splice(layers.indexOf(this), 0, copy);
       return copy;
     }
-    translate(x: { as(): number }, y: { as(): number }) {
-      const [dx, dy] = [x.as(), y.as()];
+    translate(x: number | { as(): number }, y: number | { as(): number }) {
+      const [dx, dy] = [x, y].map((value) => (typeof value === 'number' ? value : value.as()));
+      calls.push(`translate ${dx},${dy}`);
       this.box = [this.box[0] + dx, this.box[1] + dy, this.box[2] + dx, this.box[3] + dy];
     }
     move(other: Layer, how: string) {
@@ -99,6 +100,11 @@ export function fakeActions(options: FakeActionsOptions = {}) {
         `displace ${Math.round(sx * 10) / 10},${Math.round(sy * 10) / 10} in ${selection} with ${file.fsName.split(/[\\/]/).pop()}`
       );
     }
+    resize(width: number, height: number) {
+      calls.push(`resize ${Math.round(width * 100) / 100},${Math.round(height * 100) / 100}`);
+      this.onResize?.(width);
+    }
+    onResize?: (percent: number) => void;
     applyGaussianBlur(radius: number) {
       calls.push(`blur ${radius}`);
     }
@@ -326,7 +332,10 @@ export function fakeActions(options: FakeActionsOptions = {}) {
       /__mcp_recipe_doc\.suspendHistory\(([\s\S]*?)\n\s*\);/,
       'eval([$1][1]);'
     );
-    const result = runInNewContext(runnable, {
+    const toSource = `Object.defineProperty(Object.prototype, 'toSource', {
+      value: function () { return JSON.stringify(this); }
+    });`;
+    const result = runInNewContext(`${toSource}\n${runnable}`, {
       app,
       executeAction,
       executeActionGet,
@@ -343,6 +352,7 @@ export function fakeActions(options: FakeActionsOptions = {}) {
       $: { sleep: () => undefined },
       ...Object.fromEntries(
         [
+          'AnchorPosition',
           'BitsPerChannelType',
           'DialogModes',
           'DisplacementMapType',

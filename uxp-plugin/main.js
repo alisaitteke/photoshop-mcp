@@ -1,18 +1,30 @@
 /**
- * Photoshop MCP UXP Bridge — polls MCP HTTP server and runs batchPlay commands.
+ * Photoshop MCP UXP Bridge — polls the MCP HTTP servers and runs batchPlay commands.
  * Load via Adobe UXP Developer Tools (Add Plugin → uxp-plugin/manifest.json → Load or Load & Watch from ••• menu).
  */
 const { entrypoints } = require('uxp');
 const photoshop = require('photoshop');
 const { action } = photoshop;
 
-const BRIDGE_PORT = 38452;
-const BRIDGE_BASE = `http://127.0.0.1:${BRIDGE_PORT}`;
+/**
+ * Every MCP server takes the first free port from here on, and some hosts start more
+ * than one server, so all of them are polled. manifest.json must list the same ports.
+ */
+const FIRST_PORT = 38452;
+const PORT_COUNT = 10;
+const PORTS = Array.from({ length: PORT_COUNT }, (_, i) => FIRST_PORT + i);
+const POLL_EVERY_MS = 400;
+/** Looks for new servers. The server calls the plugin gone after 3 seconds without a poll. */
+const SCAN_EVERY_MS = 2000;
+
+const baseUrl = (port) => `http://127.0.0.1:${port}`;
 
 let polling = false;
+let livePorts = new Set();
+let lastScanAt = 0;
 
-async function postResult(payload) {
-  await fetch(`${BRIDGE_BASE}/result`, {
+async function postResult(port, payload) {
+  await fetch(`${baseUrl(port)}/result`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -76,7 +88,7 @@ function neuralDescriptors(filter, params) {
   }
 }
 
-async function handleCommand(cmd) {
+async function handleCommand(port, cmd) {
   const { id, action: cmdAction, params = {} } = cmd;
 
   try {
@@ -86,13 +98,13 @@ async function handleCommand(cmd) {
         synchronousExecution: true,
         modalBehavior: 'execute',
       });
-      await postResult({ id, ok: true, data: result });
+      await postResult(port, { id, ok: true, data: result });
       return;
     }
 
-    await postResult({ id, ok: false, error: `unknown_action:${cmdAction}` });
+    await postResult(port, { id, ok: false, error: `unknown_action:${cmdAction}` });
   } catch (error) {
-    await postResult({
+    await postResult(port, {
       id,
       ok: false,
       error: error?.message || String(error),
@@ -100,17 +112,31 @@ async function handleCommand(cmd) {
   }
 }
 
-async function pollOnce() {
+/** Resolves to whether a server answered, plus the command it had waiting. */
+async function pollPort(port) {
   try {
-    const res = await fetch(`${BRIDGE_BASE}/poll`);
-    if (res.status === 204) return;
-    if (!res.ok) return;
-    const cmd = await res.json();
-    if (cmd?.id) {
-      await handleCommand(cmd);
-    }
+    const res = await fetch(`${baseUrl(port)}/poll`);
+    if (res.status === 204) return { port, live: true };
+    if (!res.ok) return { port, live: false };
+    return { port, live: true, cmd: await res.json() };
   } catch {
-    // MCP server may not be running yet
+    return { port, live: false };
+  }
+}
+
+async function pollOnce() {
+  const scan = Date.now() - lastScanAt >= SCAN_EVERY_MS;
+  if (scan) lastScanAt = Date.now();
+  const answers = await Promise.all((scan ? PORTS : [...livePorts]).map(pollPort));
+  livePorts = new Set(answers.filter((answer) => answer.live).map((answer) => answer.port));
+  // One at a time: Photoshop runs a single modal command.
+  for (const { port, cmd } of answers) {
+    if (!cmd?.id) continue;
+    try {
+      await handleCommand(port, cmd);
+    } catch {
+      // That server went away before it got its result.
+    }
   }
 }
 
@@ -119,7 +145,7 @@ async function pollLoop() {
   polling = true;
   while (polling) {
     await pollOnce();
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, POLL_EVERY_MS));
   }
 }
 
