@@ -49,6 +49,8 @@ export class WindowsBridge {
   private openWindow: string | null = null;
   private closedInRun = 0;
   private accountWindowClosed = false;
+  /** Handles of windows that were told to close, so that none is told twice. */
+  private attempted = new Set<string>();
 
   constructor(
     private readonly scripts = new WindowsHost(),
@@ -67,6 +69,7 @@ export class WindowsBridge {
     this.openWindow = null;
     this.closedInRun = 0;
     this.accountWindowClosed = false;
+    this.attempted.clear();
     let rejected = 0;
     for (;;) {
       const reply = await this.runOnce(progIds, script, Math.max(1, deadline - Date.now()));
@@ -166,6 +169,7 @@ export class WindowsBridge {
   /** Closes a window that leaves nothing to decide. False when it is still there. */
   private async closeDialog(dialog: PhotoshopWindow): Promise<boolean> {
     if (!mayCloseMessages() || this.closedInRun >= MAX_CLOSED_MESSAGES) return false;
+    if (this.attempted.has(dialog.handle)) return false;
     const button = onlyButton(dialog);
     if (isAccountWindow(dialog)) {
       if (this.accountWindowClosed || hasOpenDocument(await this.listWindows())) return false;
@@ -173,6 +177,7 @@ export class WindowsBridge {
     } else if (!button) {
       return false;
     }
+    this.attempted.add(dialog.handle);
     const reply = await (button
       ? this.windows.request('click', [dialog.handle, button.handle])
       : this.windows.request('close', [dialog.handle])

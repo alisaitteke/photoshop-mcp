@@ -133,6 +133,19 @@ describe('WindowsBridge', () => {
     expect(stop).toHaveBeenCalled();
   });
 
+  it('presses a button that does not work only once', async () => {
+    const { state, run } = setup((_sent, started) => {
+      started();
+      return new Promise(() => {});
+    });
+    state.window = box('OK');
+    state.closes = false;
+    const result = run();
+    await vi.advanceTimersByTimeAsync(31_000);
+    await expect(result).rejects.toThrow('Photoshop shows "GPU was turned off." [OK]');
+    expect(state.clicks).toHaveLength(1);
+  });
+
   it('says that nothing ran when a window blocks Photoshop while it starts', async () => {
     const { state, run } = setup(() => new Promise(() => {}));
     state.window = [row('W', 1, 'WebWindow', 0, 1, 'Photoshop'), MAIN].join('\n');
