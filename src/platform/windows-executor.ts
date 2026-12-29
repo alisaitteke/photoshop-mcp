@@ -14,10 +14,12 @@ import {
   isScriptTimeoutError,
   resolveScriptTimeoutMs,
 } from './script-timeout.js';
+import { HostUnavailableError, WindowsBridge } from './windows-bridge.js';
 import {
   WINDOWS_JSX_ENV,
   WINDOWS_RESULT_ENV,
   buildWindowsBridgeScript,
+  getWindowsComProgIds,
   readWindowsResultFile,
 } from './windows-script-bridge.js';
 
@@ -44,6 +46,8 @@ export class WindowsExecutor implements ScriptExecutor {
   private logger: Logger;
   private scriptQueue: QueuedScript[] = [];
   private isProcessing = false;
+  /** Null once PowerShell turned out not to work here. */
+  private bridge: WindowsBridge | null = new WindowsBridge();
 
   constructor() {
     this.logger = new Logger('WindowsExecutor');
@@ -65,7 +69,7 @@ export class WindowsExecutor implements ScriptExecutor {
           let timedOut = false;
           const execTimer = setTimeout(() => {
             timedOut = true;
-            reject(new Error('Script execution timeout'));
+            reject(new Error(this.bridge?.timeoutMessage() ?? 'Script execution timeout'));
           }, timeoutMs);
 
           try {
@@ -124,6 +128,20 @@ export class WindowsExecutor implements ScriptExecutor {
     script: string,
     timeout: number = DEFAULT_SCRIPT_TIMEOUT_MS
   ): Promise<unknown> {
+    if (this.bridge) {
+      try {
+        const progIds = getWindowsComProgIds();
+        return this.parseResult(await this.bridge.run(progIds, script, timeout + KILL_GRACE_MS));
+      } catch (error) {
+        if (!(error instanceof HostUnavailableError)) throw error;
+        this.logger.warn('PowerShell does not work here, using cscript:', error.message);
+        this.bridge = null;
+      }
+    }
+    return this.executeWithCscript(script, timeout);
+  }
+
+  private async executeWithCscript(script: string, timeout: number): Promise<unknown> {
     const stamp = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     const tempScriptPath = join(tmpdir(), `photoshop-script-${stamp}.jsx`);
     const vbsPath = join(tmpdir(), `photoshop-vbs-${stamp}.vbs`);

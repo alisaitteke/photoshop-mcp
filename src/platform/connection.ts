@@ -246,7 +246,9 @@ export class PhotoshopConnection {
     this.applyMacOSTarget();
 
     const mayLaunch = options?.launch !== false && !noLaunchRequested();
-    const isRunning = await executor.isPhotoshopRunning();
+    const isRunning =
+      (this.windowsPid !== null && isProcessAlive(this.windowsPid)) ||
+      (await executor.isPhotoshopRunning());
     if (!isRunning) {
       if (!mayLaunch) {
         throw new Error('Photoshop is not running');
