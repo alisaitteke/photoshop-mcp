@@ -4,7 +4,7 @@
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { mkdirSync } from 'node:fs';
+import { createWriteStream, mkdirSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -200,6 +200,8 @@ async function main(): Promise<void> {
     stderr: 'pipe',
     cwd: ROOT,
   });
+
+  transport.stderr?.pipe(createWriteStream(join(EXPORT_DIR, 'server.log')));
 
   const client = new Client({ name: 'test-all-tools', version: '1.0.0' });
   await client.connect(transport);

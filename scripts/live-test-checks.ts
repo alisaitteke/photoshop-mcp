@@ -306,7 +306,7 @@ export function watchFocus(): FocusWatch | undefined {
          $front = ('+' + $now + '+').Contains("+$owner+")
          if ($null -ne $last -and $front -and -not $last) { [Console]::WriteLine('front') }
          $last = $front
-         Start-Sleep -Milliseconds 60
+         Start-Sleep -Milliseconds 200
        }`,
     ],
     { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
