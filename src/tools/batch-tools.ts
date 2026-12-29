@@ -1,8 +1,10 @@
 import type { ToolDefinition } from '../core/tool-registry.js';
+import { CAMERA_RAW_SCHEMA } from '../lib/camera-raw.js';
 import type { PhotoshopConnection } from '../platform/connection.js';
 import { editLayers } from './batch/edit-layers.js';
 import { exportLayers } from './batch/export-layers.js';
 import { processImages } from './batch/process-images.js';
+import { CUTOUT_OPTION_SCHEMA } from './recipes/cutout-helpers.js';
 
 export function createBatchTools(connection: PhotoshopConnection): ToolDefinition[] {
   return [
@@ -10,10 +12,10 @@ export function createBatchTools(connection: PhotoshopConnection): ToolDefinitio
       tool: {
         name: 'photoshop_batch_process_images',
         description:
-          'Process a folder or list of image files in one call: optional background removal, optional resize, export as PNG or JPG to output_dir.\n\n' +
-          'Use when: the same steps apply to several image files ("remove the background from all these photos", "resize this folder", "toplu arka plan sil").\n' +
+          'Process a folder or list of image files in one call, camera RAW files included: optional light and color correction, background removal and resize, then export as PNG or JPG to output_dir.\n\n' +
+          'Use when: the same steps apply to several image files ("remove the background from all these photos", "convert my RAW files to JPG", "resize this folder", "toplu arka plan sil").\n' +
           'Do NOT use when: editing the open document (photoshop_recipe_remove_background, photoshop_recipe_prepare_for_web) or adding a watermark (photoshop_recipe_batch_watermark).\n\n' +
-          'Returns: JSON { ok, summary, details: { output_dir, counts, items: [{ file, status, output, error }] } }. status is ok, skipped, failed or not_attempted; one failed file does not stop the rest. If the call times out, call again with the same arguments: finished files are skipped.\n' +
+          'Returns: JSON { ok, summary, details: { output_dir, counts, items: [{ file, status, output, error, warnings? }] } }. status is ok, skipped, failed or not_attempted; one failed file does not stop the rest. If the call times out, call again with the same arguments: finished files are skipped.\n' +
           'Preconditions: files on disk; no open document needed. Side effects: writes one file per image. Source files are never modified, and existing outputs are kept unless overwrite is true.',
         inputSchema: {
           type: 'object',
@@ -21,7 +23,7 @@ export function createBatchTools(connection: PhotoshopConnection): ToolDefinitio
             input_dir: {
               type: 'string',
               description:
-                'Absolute folder path; subfolders are not read. jpg, png, tif, webp, bmp, gif, psd, psb. Use this or files.',
+                'Absolute folder path; subfolders are not read. jpg, png, tif, webp, bmp, gif, psd, psb, heic and camera RAW (arw, cr2, cr3, dng, nef, raf and more). Use this or files.',
             },
             files: {
               type: 'array',
@@ -37,6 +39,18 @@ export function createBatchTools(connection: PhotoshopConnection): ToolDefinitio
               type: 'boolean',
               description: 'Remove the background of each image. Use png to keep transparency.',
               default: false,
+            },
+            cutout: {
+              type: 'object',
+              description:
+                'Edge options for remove_background, applied to every image. Same meaning as in photoshop_recipe_remove_background.',
+              properties: { ...CUTOUT_OPTION_SCHEMA },
+            },
+            camera_raw: {
+              type: 'object',
+              description:
+                'Light and color settings for every image, applied before the background is removed. Same meaning as in photoshop_camera_raw.',
+              properties: { ...CAMERA_RAW_SCHEMA },
             },
             width_px: {
               type: 'number',

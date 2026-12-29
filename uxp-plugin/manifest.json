@@ -1,7 +1,7 @@
 {
   "id": "com.photoshop-mcp.uxp-bridge",
   "name": "Photoshop MCP UXP Bridge",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "manifestVersion": 4,
   "main": "index.html",
   "host": {
@@ -10,7 +10,18 @@
   },
   "requiredPermissions": {
     "network": {
-      "domains": ["http://127.0.0.1:38452", "http://localhost:38452"]
+      "domains": [
+        "http://127.0.0.1:38452", "http://localhost:38452",
+        "http://127.0.0.1:38453", "http://localhost:38453",
+        "http://127.0.0.1:38454", "http://localhost:38454",
+        "http://127.0.0.1:38455", "http://localhost:38455",
+        "http://127.0.0.1:38456", "http://localhost:38456",
+        "http://127.0.0.1:38457", "http://localhost:38457",
+        "http://127.0.0.1:38458", "http://localhost:38458",
+        "http://127.0.0.1:38459", "http://localhost:38459",
+        "http://127.0.0.1:38460", "http://localhost:38460",
+        "http://127.0.0.1:38461", "http://localhost:38461"
+      ]
     },
     "localFileSystem": "request"
   },

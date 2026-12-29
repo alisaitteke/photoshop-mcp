@@ -10,7 +10,12 @@ import {
 } from '../api/layer-listing.js';
 import { atomicFailure, atomicFailureFromError, atomicSuccess, parseSnippetResult } from './atomic-shared.js';
 import type { PhotoshopErrorCode } from '../errors/envelope.js';
-import { emitTextStyleLiteral, hasTextStyle, parseTextStyleArgs } from './text-style-options.js';
+import {
+  emitTextStyleLiteral,
+  hasTextStyle,
+  parseTextStyleArgs,
+  startsRightToLeft,
+} from './text-style-options.js';
 
 const DEFAULT_LAYER_LIMIT = 200;
 const MAX_LAYER_LIMIT = 500;
@@ -136,6 +141,12 @@ export function createLayerTools(connection: PhotoshopConnection): ToolDefinitio
               ],
               description: 'Paragraph/point justification',
             },
+            direction: {
+              type: 'string',
+              enum: ['ltr', 'rtl'],
+              description:
+                'Reading direction of the paragraphs. Default: rtl for text that starts in Arabic, Hebrew or another right-to-left script.',
+            },
             red: { type: 'number', description: 'Text color red 0–255', minimum: 0, maximum: 255 },
             green: { type: 'number', description: 'Text color green 0–255', minimum: 0, maximum: 255 },
             blue: { type: 'number', description: 'Text color blue 0–255', minimum: 0, maximum: 255 },
@@ -156,7 +167,8 @@ export function createLayerTools(connection: PhotoshopConnection): ToolDefinitio
           'Do NOT use when: the selection should be filled with surrounding content — use photoshop_content_aware_fill.\n' +
           'Do NOT use when: the active layer is text — rasterize with photoshop_rasterize_layer first, or recolor type with photoshop_set_text_color.\n' +
           'A smart object is rasterized in place and then filled. No extra layer is created.\n\n' +
-          'Returns: the RGB color applied.\n' +
+          'When only the selection may change, pass require_selection: true. Without it, a selection that turned out empty means the whole layer is filled.\n\n' +
+          'Returns: the RGB color applied and whether it went to the selection or the whole layer.\n' +
           'Preconditions: active document and an unlocked non-text layer. Side effects: overwrites those pixels. The same color on the same pixels is idempotent. Reversible with photoshop_undo.',
         inputSchema: {
           type: 'object',
@@ -179,6 +191,11 @@ export function createLayerTools(connection: PhotoshopConnection): ToolDefinitio
               minimum: 0,
               maximum: 255,
             },
+            require_selection: {
+              type: 'boolean',
+              description: 'Fail instead of filling the whole layer when nothing is selected.',
+              default: false,
+            },
           },
           required: ['red', 'green', 'blue'],
         },
@@ -189,13 +206,13 @@ export function createLayerTools(connection: PhotoshopConnection): ToolDefinitio
       tool: {
         name: 'photoshop_fill_gradient',
         description:
-          'Paint a two-color linear gradient on the active layer pixels.\n\n' +
+          'Paint a two-color linear gradient on the active layer pixels, or add it as an editable gradient layer.\n\n' +
           'Use when: the user asks for a color gradient, blend, or "mavi yeşil" style ramp on a layer.\n' +
           'Do NOT use when: a flat color is enough — use photoshop_fill_layer.\n' +
           'Do NOT use when: the gradient should fade the layer into the background — use photoshop_recipe_gradient_fade.\n' +
           'Do NOT use when: you would write ExtendScript. Document.gradients does not exist.\n\n' +
           'Returns: the two colors and direction applied.\n' +
-          'Preconditions: active document and an unlocked non-text layer. Side effects: overwrites those pixels, one history step. The same colors on the same pixels are idempotent. Reversible with photoshop_undo.',
+          'Preconditions: active document and, unless editable is true, an unlocked non-text layer. Side effects: overwrites those pixels, or adds one layer when editable is true; one history step. The same colors on the same pixels are idempotent. Reversible with photoshop_undo.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -209,6 +226,12 @@ export function createLayerTools(connection: PhotoshopConnection): ToolDefinitio
               type: 'string',
               description: 'Gradient axis. Default left_to_right.',
               enum: ['left_to_right', 'right_to_left', 'top_to_bottom', 'bottom_to_top'],
+            },
+            editable: {
+              type: 'boolean',
+              description:
+                'Add a gradient fill layer above the active layer instead of painting. Its colors and angle stay editable in Photoshop, and no pixels change.',
+              default: false,
             },
           },
           required: ['fromRed', 'fromGreen', 'fromBlue', 'toRed', 'toGreen', 'toBlue'],
@@ -381,6 +404,7 @@ async function createTextLayer(
   const fontName = typeof args.fontName === 'string' && args.fontName.trim() ? args.fontName.trim() : undefined;
   const parsed = parseTextStyleArgs(args, { requireSome: false });
   if (parsed.error) return atomicFailure(parsed.error);
+  if (!parsed.style.direction && startsRightToLeft(text)) parsed.style.direction = 'rtl';
 
   try {
     const apiFactory = new PhotoshopAPIFactory(connection);
@@ -413,14 +437,14 @@ async function fillLayer(
     const apiFactory = new PhotoshopAPIFactory(connection);
     const api = await apiFactory.createAPI();
 
-    const script = ExtendScriptSnippets.fillLayer(red, green, blue);
-    await api.executeScript(script);
+    const script = ExtendScriptSnippets.fillLayer(red, green, blue, args.require_selection === true);
+    const area = parseSnippetResult(await api.executeScript(script))?.filled_area;
 
     return {
       content: [
         {
           type: 'text' as const,
-          text: `Layer filled with RGB(${red}, ${green}, ${blue})`,
+          text: `${area === 'selection' ? 'Selection' : 'Whole layer'} filled with RGB(${red}, ${green}, ${blue})`,
         },
       ],
     };
@@ -482,6 +506,26 @@ async function fillGradient(
   try {
     const apiFactory = new PhotoshopAPIFactory(connection);
     const api = await apiFactory.createAPI();
+    if (args.editable === true) {
+      const angles = { left_to_right: 0, right_to_left: 180, top_to_bottom: -90, bottom_to_top: 90 };
+      const created = await api.executeScript(
+        ExtendScriptSnippets.createGradientFillLayer(
+          [
+            { position: 0, red: fromRed, green: fromGreen, blue: fromBlue },
+            { position: 100, red: toRed, green: toGreen, blue: toBlue },
+          ],
+          angles[direction]
+        )
+      );
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: `Editable gradient layer "${String(parseSnippetResult(created)?.layer_name)}" created, RGB(${fromRed}, ${fromGreen}, ${fromBlue}) to RGB(${toRed}, ${toGreen}, ${toBlue}) ${direction}`,
+          },
+        ],
+      };
+    }
     const script = ExtendScriptSnippets.fillLinearGradient(
       fromRed,
       fromGreen,

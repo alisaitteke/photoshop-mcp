@@ -101,6 +101,47 @@ describe('photoshop_batch_process_images', () => {
     expect(body.details.items[0].background_method).toBe('remove_background');
   });
 
+  it('passes the cutout options to the recipe and reports its warnings per image', async () => {
+    addImages('a.jpg', 'b.jpg');
+    const { body } = await run({
+      input_dir: input,
+      remove_background: true,
+      cutout: { edge_shift_px: -1, feather_px: 2 },
+    });
+    const cuts = ps.scripts.filter(({ script }) => script.includes('__mcp_tryNativeRemoveBackground'));
+    expect(cuts).toHaveLength(2);
+    for (const { script } of cuts) expect(script).toContain('__mcp_refineMask(doc, -1, 2, fillHoles)');
+    // The fake has no mask filters, so the recipe warns and the cutout is still saved.
+    for (const item of body.details.items) {
+      expect(item).toMatchObject({ status: 'ok', warnings: [expect.stringContaining('edge options')] });
+    }
+  });
+
+  it('accepts an empty cutout object on a resize-only batch', async () => {
+    addImages('a.jpg');
+    const { body } = await run({ input_dir: input, cutout: {} });
+    expect(body.ok).toBe(true);
+  });
+
+  it('leaves warnings out when there are none', async () => {
+    addImages('a.jpg');
+    const { body } = await run({ input_dir: input, remove_background: true });
+    expect(body.details.items[0]).not.toHaveProperty('warnings');
+  });
+
+  it('rejects cutout options that would be ignored or are unknown', async () => {
+    addImages('a.jpg');
+    for (const args of [
+      { cutout: { feather_px: 2 } },
+      { remove_background: true, cutout: { method: 'magic' } },
+      { remove_background: true, cutout: 'soft' },
+    ]) {
+      const { body } = await run({ input_dir: input, ...args });
+      expect(body).toMatchObject({ ok: false, code: 'invalid_arguments' });
+    }
+    expect(ps.scripts).toEqual([]);
+  });
+
   it('closes the document and saves nothing when background removal fails', async () => {
     addImages('a.jpg');
     ps.intercept = (script) =>
@@ -135,6 +176,66 @@ describe('photoshop_batch_process_images', () => {
     addImages('a.jpg', 'a.tif');
     await run({ input_dir: input });
     expect(readdirSync(output).sort()).toEqual(['a-2.png', 'a.png']);
+  });
+
+  it('reads camera RAW and HEIF files from a folder', async () => {
+    addImages('IMG_1.ARW', 'b.cr3', 'c.heic', 'd.raw');
+    const { body } = await run({ input_dir: input, format: 'jpg' });
+    expect(statuses(body)).toEqual({ 'IMG_1.ARW': 'ok', 'b.cr3': 'ok', 'c.heic': 'ok' });
+  });
+
+  it('keeps the JPG of a RAW and JPG pair apart', async () => {
+    addImages('IMG_1.ARW', 'IMG_1.JPG');
+    await run({ input_dir: input, format: 'jpg' });
+    expect(readdirSync(output).sort()).toEqual(['IMG_1-2.jpg', 'IMG_1.jpg']);
+    expect(readdirSync(input).sort()).toEqual(['IMG_1.ARW', 'IMG_1.JPG']);
+  });
+
+  it('waits until Camera Raw has finished opening a file', async () => {
+    addImages('a.nef');
+    ps.app.busyReads = 3;
+    const { body } = await run({ input_dir: input, camera_raw: { exposure: 1 } });
+    expect(statuses(body)).toEqual({ 'a.nef': 'ok' });
+  });
+
+  it('applies the light settings to every image', async () => {
+    addImages('a.arw', 'b.jpg');
+    await run({ input_dir: input, camera_raw: { exposure: 0.5, shadows: 20 } });
+    for (const name of ['a.png', 'b.png']) {
+      expect(saved(name).cameraRaw).toMatchObject({ Ex12: 0.5, Sh12: 20, Cr12: 0 });
+    }
+  });
+
+  it('adjusts the light before it removes the background', async () => {
+    addImages('a.jpg');
+    await run({ input_dir: input, remove_background: true, camera_raw: { shadows: 20 } });
+    expect(saved('a.png')).toMatchObject({ masked: true, cameraRaw: { Sh12: 20 } });
+    const order = ps.scripts.map(({ script }) =>
+      script.includes('Adobe Camera Raw Filter') ? 'light' : script.includes('removeBackground') ? 'cut' : 'save'
+    );
+    expect(order).toEqual(['light', 'cut', 'save']);
+  });
+
+  it('opens .hif files through a copy that it deletes', async () => {
+    addImages('a.hif');
+    ps.app.tempDir = join(root, 'temp');
+    mkdirSync(ps.app.tempDir);
+    const { body } = await run({ input_dir: input });
+    expect(statuses(body)).toEqual({ 'a.hif': 'ok' });
+    expect(readdirSync(ps.app.tempDir)).toEqual([]);
+    expect(ps.app.open_).toEqual([]);
+  });
+
+  it.each([
+    [{}, 'nothing to do'],
+    [{ exposure: 9 }, 'exposure must be between -5 and 5'],
+    ['bright', 'must be an object'],
+  ])('rejects camera_raw %j before opening anything', async (camera_raw, message) => {
+    addImages('a.jpg');
+    const { body } = await run({ input_dir: input, camera_raw });
+    expect(body).toMatchObject({ code: 'invalid_arguments' });
+    expect(body.message).toContain(message);
+    expect(ps.scripts).toEqual([]);
   });
 
   it('leaves documents the user had open alone and restores the active one', async () => {

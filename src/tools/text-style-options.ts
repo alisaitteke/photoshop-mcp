@@ -22,6 +22,7 @@ export interface TextStyleOptions {
   box_width?: number;
   box_height?: number;
   alignment?: TextAlignment;
+  direction?: 'ltr' | 'rtl';
   fontName?: string;
   fontSize?: number;
   red?: number;
@@ -37,6 +38,15 @@ export interface TextRangeStyle {
   red?: number;
   green?: number;
   blue?: number;
+}
+
+const RIGHT_TO_LEFT =
+  /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}]/u;
+
+/** True when the first letter belongs to a right-to-left script. */
+export function startsRightToLeft(text: string): boolean {
+  const [letter] = /\p{L}/u.exec(text) ?? [];
+  return letter !== undefined && RIGHT_TO_LEFT.test(letter);
 }
 
 const ALIGNMENT_SET = new Set<string>(TEXT_ALIGNMENTS);
@@ -136,6 +146,13 @@ export function parseTextStyleArgs(
     style.alignment = args.alignment as TextAlignment;
   }
 
+  if (args.direction !== undefined && args.direction !== null) {
+    if (args.direction !== 'ltr' && args.direction !== 'rtl') {
+      return { style, error: invalid('direction must be "ltr" or "rtl"') };
+    }
+    style.direction = args.direction;
+  }
+
   if (args.fontName !== undefined && args.fontName !== null) {
     if (typeof args.fontName !== 'string' || !args.fontName.trim()) {
       return { style, error: invalid('fontName must be a non-empty string', 'photoshop_list_fonts') };
@@ -159,7 +176,7 @@ export function parseTextStyleArgs(
     return {
       style,
       error: invalid(
-        'Provide at least one of tracking, leading, auto_leading, kind, box_width, box_height, alignment, fontName, fontSize, or RGB color'
+        'Provide at least one of tracking, leading, auto_leading, kind, box_width, box_height, alignment, direction, fontName, fontSize, or RGB color'
       ),
     };
   }
@@ -176,6 +193,7 @@ export function hasTextStyle(style: TextStyleOptions): boolean {
     style.box_width !== undefined ||
     style.box_height !== undefined ||
     style.alignment !== undefined ||
+    style.direction !== undefined ||
     style.fontName !== undefined ||
     style.fontSize !== undefined ||
     style.red !== undefined
@@ -191,6 +209,7 @@ export function emitTextStyleLiteral(style: TextStyleOptions): string {
   if (style.box_width !== undefined) parts.push(`box_width:${style.box_width}`);
   if (style.box_height !== undefined) parts.push(`box_height:${style.box_height}`);
   if (style.alignment) parts.push(`alignment:${jsStringLiteral(style.alignment)}`);
+  if (style.direction) parts.push(`direction:${jsStringLiteral(style.direction)}`);
   if (style.fontName) parts.push(`font:${jsStringLiteral(style.fontName)}`);
   if (style.fontSize !== undefined) parts.push(`size:${style.fontSize}`);
   if (style.red !== undefined) {

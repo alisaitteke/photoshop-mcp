@@ -19,7 +19,7 @@ export const removeBackgroundTemplate: PhotoshopPromptTemplate = {
     {
       name: 'keep_shadow',
       description:
-        'When true, records intent for a contact shadow in the recipe response. Shadow layer creation is not yet implemented. Default false.',
+        'When true, keeps the shadow on a plain light background as a separate layer below the subject. Default false.',
       required: false,
     },
   ],
@@ -36,7 +36,7 @@ export const removeBackgroundTemplate: PhotoshopPromptTemplate = {
       `3. \`photoshop_get_preview\` once`,
       `4. STOP. Report ok/summary. Do not rasterize, duplicate, hide, select_subject, mask, execute_script, or retry.`,
       ``,
-      `End state: subject isolated with a layer mask; one undo reverts it.`,
+      `End state: subject isolated with a layer mask; one undo reverts it. If details.warnings is set, tell the user what was not applied.`,
     ].join('\n');
 
     return userPrompt(`Remove the background (feather ${feather}px, shadow=${keepShadow}).`, text);

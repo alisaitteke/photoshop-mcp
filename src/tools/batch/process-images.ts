@@ -2,10 +2,22 @@ import { readdir, stat } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join, normalize } from 'node:path';
 import { runWithDocumentId } from '../../core/document-target.js';
 import type { ToolResult } from '../../core/tool-registry.js';
+import {
+  cameraRawFilterScript,
+  parseCameraRawSettings,
+  type CameraRawSettings,
+} from '../../lib/camera-raw.js';
 import { resolveExportPath } from '../../lib/export-paths.js';
+import {
+  isRawFile,
+  needsHeicName,
+  OPEN_FILE_HELPERS,
+  RAW_EXTENSIONS,
+} from '../../lib/raw-files.js';
 import type { PhotoshopConnection } from '../../platform/connection.js';
 import { BATCH_SCRIPT_TIMEOUT_MS } from '../../platform/script-timeout.js';
 import { clampInt, toolFailure } from '../recipes/_shared.js';
+import { parseCutoutOptions } from '../recipes/cutout-helpers.js';
 import { bindRemoveBackground } from '../recipes/remove-background.js';
 import {
   batchResult,
@@ -17,9 +29,12 @@ import {
   type BatchItem,
 } from './_shared.js';
 
-const IMAGE_EXTS = new Set(
-  ['jpg', 'jpeg', 'png', 'tif', 'tiff', 'webp', 'bmp', 'gif', 'psd', 'psb'].map((e) => `.${e}`)
-);
+const IMAGE_EXTS = new Set([
+  ...'jpg jpeg png tif tiff webp bmp gif psd psb heic heif hif'.split(' ').map((e) => `.${e}`),
+  ...RAW_EXTENSIONS,
+]);
+/** Time for Camera Raw to finish rendering a file it has opened. */
+const RAW_READY_MS = 30_000;
 const MAX_SIDE_PX = 30_000;
 
 interface Options {
@@ -29,6 +44,8 @@ interface Options {
   height: number;
   allowUpscale: boolean;
   removeBackground: boolean;
+  cutout: Record<string, unknown>;
+  cameraRaw: CameraRawSettings | null;
   suffix: string;
 }
 
@@ -73,6 +90,17 @@ export async function processImages(
       return invalidArguments(`${key} must be between 1 and ${MAX_SIDE_PX}.`);
     }
   }
+  const cutout = args.cutout ?? {};
+  if (typeof cutout !== 'object' || Array.isArray(cutout)) {
+    return invalidArguments('cutout must be an object.');
+  }
+  if (Object.keys(cutout).length > 0 && args.remove_background !== true) {
+    return invalidArguments('cutout needs remove_background: true.');
+  }
+  const cutoutOptions = parseCutoutOptions(cutout as Record<string, unknown>);
+  if (typeof cutoutOptions === 'string') return invalidArguments(`cutout: ${cutoutOptions}`);
+  const cameraRaw = args.camera_raw == null ? null : parseCameraRawSettings(args.camera_raw);
+  if (typeof cameraRaw === 'string') return invalidArguments(`camera_raw: ${cameraRaw}`);
   if (running) {
     return toolFailure({
       ok: false,
@@ -117,6 +145,8 @@ export async function processImages(
       height: clampInt(args.height_px, 1, MAX_SIDE_PX, 0),
       allowUpscale: args.allow_upscale === true,
       removeBackground: args.remove_background === true,
+      cutout: cutout as Record<string, unknown>,
+      cameraRaw,
       suffix,
     };
 
@@ -175,7 +205,7 @@ async function processOne(
 
   let opened: Record<string, unknown>;
   try {
-    opened = await run(openScript(source, options.removeBackground));
+    opened = await run(openScript(source, options));
   } catch (error) {
     return failed(error, true);
   }
@@ -193,13 +223,14 @@ async function processOne(
   };
 
   let method: unknown;
+  let warnings: unknown;
   if (options.removeBackground) {
-    const removed = await removeBackground(connection, docId);
+    const removed = await removeBackground(connection, docId, options.cutout);
     if (removed.error !== undefined) {
       const closed = await close();
       return failed(`Background removal failed: ${removed.error}`, !closed);
     }
-    method = removed.method;
+    ({ method, warnings } = removed);
   }
 
   try {
@@ -212,6 +243,7 @@ async function processOne(
         width: saved.width,
         height: saved.height,
         ...(method === undefined ? {} : { background_method: method }),
+        ...(warnings === undefined ? {} : { warnings }),
         ...(opened.already_open === true
           ? { note: 'Already open in Photoshop; exported a copy of the open document.' }
           : {}),
@@ -226,23 +258,26 @@ async function processOne(
 /** Runs the single-image recipe on a document of this batch, with the batch timeout. */
 async function removeBackground(
   connection: PhotoshopConnection,
-  docId: number
-): Promise<{ method?: unknown; error?: string }> {
+  docId: number,
+  cutout: Record<string, unknown>
+): Promise<{ method?: unknown; warnings?: unknown; error?: string }> {
   const patient = Object.create(connection) as PhotoshopConnection;
   patient.executeScript = (script, timeoutMs, options) =>
     connection.executeScript(script, Math.max(timeoutMs ?? 0, BATCH_SCRIPT_TIMEOUT_MS), options);
 
-  const result = await runWithDocumentId(docId, () => bindRemoveBackground(patient).handler({}));
+  const result = await runWithDocumentId(docId, () =>
+    bindRemoveBackground(patient).handler(cutout)
+  );
   const [content] = result.content;
   const text = content?.type === 'text' ? content.text : '';
   try {
     const body = JSON.parse(text) as {
       ok?: boolean;
       message?: string;
-      details?: { method?: string };
+      details?: { method?: string; warnings?: string[] };
     };
     return body.ok === true
-      ? { method: body.details?.method }
+      ? { method: body.details?.method, warnings: body.details?.warnings }
       : { error: body.message ?? 'unknown error' };
   } catch {
     return { error: text || 'unknown error' };
@@ -253,17 +288,20 @@ async function removeBackground(
  * app.open() returns the existing document when the file is already open.
  * Working on a duplicate then keeps the user's document out of the batch.
  */
-function openScript(source: string, singleLayer: boolean): string {
+function openScript(source: string, { removeBackground, cameraRaw }: Options): string {
+  const singleLayer = removeBackground || cameraRaw !== null;
   return `
+    ${OPEN_FILE_HELPERS}
     var previousId = app.documents.length > 0 ? app.activeDocument.id : 0;
     var openIds = {};
     for (var i = 0; i < app.documents.length; i++) openIds[app.documents[i].id] = true;
     var doc = null;
     var owned = false;
     try {
-      doc = app.open(new File(${fileLiteral(source)}));
+      doc = __mcp_openFile(${fileLiteral(source)}, ${needsHeicName(source)});
       var alreadyOpen = openIds[doc.id] === true;
       owned = !alreadyOpen;
+      ${isRawFile(source) ? `if (!__mcp_waitUntilReady(doc, ${RAW_READY_MS})) throw new Error('Camera Raw did not finish opening the file.');` : ''}
       var layered = doc.layers.length > 1 || doc.layers[0].typename === 'LayerSet';
       if (alreadyOpen || (${singleLayer} && layered)) {
         var original = doc;
@@ -273,6 +311,7 @@ function openScript(source: string, singleLayer: boolean): string {
         app.activeDocument = doc;
       }
       if (doc.mode !== DocumentMode.RGB) doc.changeMode(ChangeMode.RGB);
+      ${cameraRaw ? cameraRawFilterScript(cameraRaw) : ''}
       return { ok: true, doc_id: doc.id, previous_id: previousId, already_open: alreadyOpen };
     } catch (e) {
       var message = __mcp_error(e);

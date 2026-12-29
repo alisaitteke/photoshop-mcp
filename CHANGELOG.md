@@ -7,8 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `photoshop_refine_layer_mask` moves or softens the edge of an existing mask and brings back areas hidden inside the subject.
+- Background removal takes `edge_shift_px`, `enclosed_areas`, `defringe_px` and `method`. `photoshop_batch_process_images` takes the same options as `cutout`.
+- `photoshop_create_shape` and `photoshop_set_shape_style` for vector rectangles, ellipses, lines, arrows, polygons, free paths and traced selections.
+- `photoshop_camera_raw` adjusts exposure, white balance, dehaze and other Camera Raw settings without opening its window. `photoshop_batch_process_images` takes the same settings as `camera_raw`.
+- `photoshop_open_image` and `photoshop_batch_process_images` open camera RAW, HEIC and HIF files.
+- `photoshop_draw_strokes` draws with the brush on a new layer.
+- `photoshop_liquify` pushes, enlarges or shrinks parts of a layer; `photoshop_warp_layer` bends a whole one.
+- `photoshop_flip_layer`, `photoshop_reduce_noise` and `photoshop_add_reflection`.
+- `photoshop_get_text_layers` reads font, size, line height, tracking and color of text layers.
+- `direction` for text layers. New text that starts in a right-to-left script is set from right to left.
+- `colors` for `photoshop_apply_gradient_map` and `editable` for `photoshop_fill_gradient`, which adds a gradient fill layer.
+
+### Changed
+
+- When Remove Background is not available and the backdrop is plain, areas of the backdrop colour inside the subject stay visible. Pass `enclosed_areas: "remove"` with `method: "uniform_background"` to cut them out.
+- `photoshop_recipe_remove_background` no longer lists `use_generative`, which had no effect.
+
 ### Fixed
 
+- `photoshop_place_image` takes `original_size` to place an overlay at 100% with its transparent margins, and reports the scale Photoshop applied.
+- `photoshop_fill_layer` says whether it filled the selection or the whole layer, fails without a selection when `require_selection` is set, and no longer fills the whole layer when the selection is faint.
+- A tool that fails halfway puts the document back as it was. Repeating the call could apply the first part twice.
+- Results that contain a line break are read correctly, so reading or styling a text layer with several lines no longer fails.
+- The UXP bridge plugin finds every MCP server on ports 38452 to 38461. It only reached the first one before.
+- Background removal applies `feather_px` when Photoshop's own Remove Background does the work. It was reported as applied but skipped.
+- `keep_shadow` creates a shadow layer. It had no effect before.
+- When Remove Background is not available, the fallback creates a layer mask. It saved an alpha channel instead and still reported success.
+- Replacing an existing layer mask during background removal is reported in `details.warnings`.
 - The first tool call of a session no longer fails with "Photoshop info not available" until `photoshop_ping` has run. Every tool detects Photoshop on its own, without launching it.
 - When no Photoshop install is found, tools return `photoshop_not_detected` with a fix (start Photoshop, or set `PHOTOSHOP_PATH` and restart the MCP server) instead of `unknown`.
 - A cached install that was uninstalled, moved or upgraded no longer fails every call until the 24-hour detect cache expires. When the cached app cannot be resolved or launched, the server detects again and retries the call once.

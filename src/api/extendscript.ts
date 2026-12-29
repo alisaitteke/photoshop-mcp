@@ -3,7 +3,9 @@
  * ExtendScript is the legacy scripting API for Photoshop
  */
 
+import { isRawFile, needsHeicName, OPEN_FILE_HELPERS } from '../lib/raw-files.js';
 import { jsString, jsStringLiteral } from '../utils/js-string.js';
+import { GRADIENT_HELPERS, stopsLiteral, type GradientStop } from './gradient-snippets.js';
 
 /**
  * Helper functions for character/string ID conversion
@@ -426,6 +428,20 @@ function __mcp_applyPixelEdit(edit) {
 }
 `;
 
+/** selection.bounds throws for a selection that is under 50% everywhere, so ask the document. */
+export const SELECTION_EXISTS_HELPER = `
+function __mcp_selectionExists() {
+  var ref = new ActionReference();
+  ref.putProperty(app.stringIDToTypeID('property'), app.stringIDToTypeID('selection'));
+  ref.putEnumerated(app.stringIDToTypeID('document'), app.stringIDToTypeID('ordinal'), app.stringIDToTypeID('targetEnum'));
+  try {
+    return executeActionGet(ref).hasKey(app.stringIDToTypeID('selection'));
+  } catch (eProperty) {
+    try { return app.activeDocument.selection.bounds != null; } catch (eBounds) { return false; }
+  }
+}
+`;
+
 /**
  * Shared guard for filter snippets that require a raster (non-background) layer.
  */
@@ -573,6 +589,34 @@ function __mcp_readTextStyle(t) {
   return out;
 }
 
+/** The DOM has no paragraph direction. Works on the active text layer. */
+function __mcp_setTextDirection(direction) {
+  var id = stringIDToTypeID;
+  function layerRef(property) {
+    var ref = new ActionReference();
+    if (property) ref.putProperty(id('property'), id(property));
+    ref.putEnumerated(id('layer'), id('ordinal'), id('targetEnum'));
+    return ref;
+  }
+  var ranges = executeActionGet(layerRef('textKey')).getObjectValue(id('textKey')).getList(id('paragraphStyleRange'));
+  var changed = new ActionList();
+  for (var i = 0; i < ranges.count; i++) {
+    var range = ranges.getObjectValue(i);
+    var style = range.getObjectValue(id('paragraphStyle'));
+    style.putEnumerated(id('directionType'), id('directionType'), id(direction === 'rtl' ? 'dirRightToLeft' : 'dirLeftToRight'));
+    // The composer that shapes and orders Arabic and Hebrew.
+    if (direction === 'rtl') style.putEnumerated(id('textComposerEngine'), id('textComposerEngine'), id('textOptycaComposer'));
+    range.putObject(id('paragraphStyle'), id('paragraphStyle'), style);
+    changed.putObject(id('paragraphStyleRange'), range);
+  }
+  var text = new ActionDescriptor();
+  text.putList(id('paragraphStyleRange'), changed);
+  var desc = new ActionDescriptor();
+  desc.putReference(id('null'), layerRef(null));
+  desc.putObject(id('to'), id('textLayer'), text);
+  executeAction(id('set'), desc, DialogModes.NO);
+}
+
 function __mcp_applyTextStyle(t, opts) {
   if (!opts) return;
   if (opts.font) {
@@ -617,6 +661,7 @@ function __mcp_applyTextStyle(t, opts) {
     color.rgb.blue = opts.blue;
     t.color = color;
   }
+  if (opts.direction) __mcp_setTextDirection(opts.direction);
 }
 
 function __mcp_defaultRangeStyle(t) {
@@ -1331,8 +1376,10 @@ export const ExtendScriptSnippets = {
    * Place an image file as a layer.
    * x/y are absolute canvas coordinates for the placed layer's top-left bound
    * (not an offset from Photoshop's default centered Place).
+   * Photoshop scales a placed file to its print size and to fit the canvas, and the
+   * layer bounds leave out transparent margins. originalSize undoes both.
    */
-  placeImage: (filePath: string, x = 0, y = 0) => `
+  placeImage: (filePath: string, x = 0, y = 0, originalSize = false) => `
     ${helperFunctions}
     ${getContextInfo}
     
@@ -1359,18 +1406,59 @@ export const ExtendScriptSnippets = {
     
     executeAction(cTID('Plc '), desc, DialogModes.NO);
 
+    /** The whole placed image, transparent margins included. */
+    function placedImage() {
+      var ref = new ActionReference();
+      ref.putProperty(sTID('property'), sTID('smartObjectMore'));
+      ref.putEnumerated(sTID('layer'), sTID('ordinal'), sTID('targetEnum'));
+      var more = executeActionGet(ref).getObjectValue(sTID('smartObjectMore'));
+      var corners = more.getList(sTID('transform'));
+      var size = more.getObjectValue(sTID('size'));
+      var box = {
+        x: corners.getDouble(0),
+        y: corners.getDouble(1),
+        width: corners.getDouble(2) - corners.getDouble(0),
+        height: corners.getDouble(5) - corners.getDouble(1)
+      };
+      box.scale = box.width / size.getDouble(sTID('width')) * 100;
+      return box;
+    }
+    function hundredths(value) { return Math.round(value * 100) / 100; }
+
     var layer = app.activeDocument.activeLayer;
-    var placedBounds = layer.bounds;
-    var left = placedBounds[0].as('px');
-    var top = placedBounds[1].as('px');
-    layer.translate(targetX - left, targetY - top);
+    var image = null;
+    try { image = placedImage(); } catch (eImage) {}
+    if (${originalSize}) {
+      if (!image) {
+        layer.remove();
+        throw new Error('original_size needs the placed file to be a Smart Object. Turn on "Always Create Smart Objects when Placing" in the Photoshop preferences (General).');
+      }
+      if (Math.abs(image.scale - 100) > 0.01) {
+        layer.resize(10000 / image.scale, 10000 / image.scale, AnchorPosition.MIDDLECENTER);
+        image = placedImage();
+      }
+      layer.translate(UnitValue(targetX - image.x, 'px'), UnitValue(targetY - image.y, 'px'));
+    } else {
+      var placedBounds = layer.bounds;
+      layer.translate(targetX - placedBounds[0].as('px'), targetY - placedBounds[1].as('px'));
+    }
     
     var result = {
       placed: true,
       filePath: "${jsString(filePath)}",
-      position: { x: targetX, y: targetY, semantics: 'absolute_top_left' },
+      position: { x: targetX, y: targetY, semantics: '${originalSize ? 'image_top_left' : 'absolute_top_left'}' },
       context: getContextInfo()
     };
+    if (image) {
+      image = placedImage();
+      result.scale_percent = hundredths(image.scale);
+      result.image_bounds = {
+        x: hundredths(image.x),
+        y: hundredths(image.y),
+        width: hundredths(image.width),
+        height: hundredths(image.height)
+      };
+    }
     try {
       result.layerName = layer.name;
       var bounds = layer.bounds;
@@ -1389,20 +1477,31 @@ export const ExtendScriptSnippets = {
   /**
    * Open an image file as a new document
    */
-  openImage: (filePath: string) => `
-    var imageFile = new File("${jsString(filePath)}");
-    if (!imageFile.exists) {
-      throw new Error('Image file not found: ${jsString(filePath)}');
+  openImage: (filePath: string) => {
+    const raw = isRawFile(filePath);
+    return `
+    ${OPEN_FILE_HELPERS}
+    if (!new File(${jsStringLiteral(filePath)}).exists) {
+      throw new Error('Image file not found: ' + ${jsStringLiteral(filePath)});
     }
     
-    var doc = app.open(imageFile);
+    var doc = __mcp_openFile(${jsStringLiteral(filePath)}, ${needsHeicName(filePath)});
+    ${raw ? 'var ready = __mcp_waitUntilReady(doc, 15000);' : ''}
     return {
       id: doc.id,
       name: doc.name,
       width: doc.width.as('px'),
-      height: doc.height.as('px')
+      height: doc.height.as('px')${
+        raw
+          ? `,
+      raw: true,
+      bits_per_channel: String(doc.bitsPerChannel).replace('BitsPerChannelType.', ''),
+      ready: ready`
+          : ''
+      }
     };
-  `,
+  `;
+  },
 
   /**
    * Save document as PSD
@@ -1518,9 +1617,10 @@ export const ExtendScriptSnippets = {
    * selection, otherwise select the whole canvas, fill, then deselect.
    * Background / fully-locked layers cannot be filled, so fail clearly.
    */
-  fillLayer: (red: number, green: number, blue: number) => `
+  fillLayer: (red: number, green: number, blue: number, requireSelection = false) => `
     ${helperFunctions}
     ${MCP_PIXEL_EDIT_HELPERS}
+    ${SELECTION_EXISTS_HELPER}
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
@@ -1534,6 +1634,10 @@ export const ExtendScriptSnippets = {
     if (layer.kind === LayerKind.TEXT) {
       throw new Error('Cannot fill a text layer. Rasterize it first.');
     }
+    var hadSelection = __mcp_selectionExists();
+    if (!hadSelection && ${requireSelection}) {
+      throw new Error('selection_required: there is no selection, so this would have filled the whole layer. A selection smaller than a pixel counts as none.');
+    }
     var rasterized = false;
     if (layer.kind === LayerKind.SMARTOBJECT) {
       layer.rasterize(RasterizeType.ENTIRELAYER);
@@ -1546,13 +1650,6 @@ export const ExtendScriptSnippets = {
     color.rgb.green = ${green};
     color.rgb.blue = ${blue};
 
-    var hadSelection = false;
-    try {
-      hadSelection = doc.selection.bounds != null;
-    } catch (e) {
-      hadSelection = false;
-    }
-
     if (!hadSelection) {
       doc.selection.selectAll();
     }
@@ -1564,6 +1661,7 @@ export const ExtendScriptSnippets = {
     return {
       visible_change: visibleChange,
       filled: true,
+      filled_area: hadSelection ? 'selection' : 'layer',
       rasterized: rasterized,
       layerName: layer.name,
       color: { red: ${red}, green: ${green}, blue: ${blue} }
@@ -1592,6 +1690,7 @@ export const ExtendScriptSnippets = {
     return `
     ${helperFunctions}
     ${MCP_PIXEL_EDIT_HELPERS}
+    ${SELECTION_EXISTS_HELPER}
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
@@ -1617,8 +1716,7 @@ export const ExtendScriptSnippets = {
     var toX = docW * (${axis.toH} / 100.0);
     var toY = docH * (${axis.toV} / 100.0);
 
-    var hadSelection = false;
-    try { hadSelection = doc.selection.bounds != null; } catch (eSel) { hadSelection = false; }
+    var hadSelection = __mcp_selectionExists();
     if (!hadSelection) doc.selection.selectAll();
 
     function __mcp_gradPoint(x, y) {
@@ -4499,64 +4597,45 @@ export const ExtendScriptSnippets = {
     };
   `,
 
-  /**
-   * Gradient Map adjustment layer (black→white custom gradient by default).
-   */
-  applyGradientMap: (reverse: boolean) => `
+  /** Gradient Map adjustment layer. The first stop replaces the darkest tones. */
+  applyGradientMap: (stops: GradientStop[], reverse: boolean) => `
     ${helperFunctions}
+    ${GRADIENT_HELPERS}
 
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
     app.displayDialogs = DialogModes.NO;
 
-    function grayStop(location, grayValue) {
-      var stop = new ActionDescriptor();
-      var gray = new ActionDescriptor();
-      gray.putDouble(cTID('Gry '), grayValue);
-      stop.putObject(cTID('Clr '), cTID('Grsc'), gray);
-      stop.putEnumerated(cTID('Type'), cTID('Clry'), cTID('UsrS'));
-      stop.putInteger(cTID('Lctn'), location);
-      stop.putInteger(cTID('Mdpn'), 50);
-      return stop;
-    }
-    function xferStop(location) {
-      var stop = new ActionDescriptor();
-      stop.putUnitDouble(cTID('Opct'), cTID('#Prc'), 100);
-      stop.putInteger(cTID('Lctn'), location);
-      stop.putInteger(cTID('Mdpn'), 50);
-      return stop;
-    }
-
-    var grad = new ActionDescriptor();
-    grad.putString(cTID('Nm  '), 'MCP Gradient Map');
-    grad.putEnumerated(cTID('GrdF'), cTID('GrdF'), cTID('CstS'));
-    grad.putDouble(cTID('Intr'), 4096);
-    var colors = new ActionList();
-    colors.putObject(cTID('Clrt'), grayStop(${reverse ? '4096' : '0'}, 0));
-    colors.putObject(cTID('Clrt'), grayStop(${reverse ? '0' : '4096'}, 100));
-    grad.putList(cTID('Clrs'), colors);
-    var xfer = new ActionList();
-    xfer.putObject(cTID('TrnS'), xferStop(0));
-    xfer.putObject(cTID('TrnS'), xferStop(4096));
-    grad.putList(cTID('Trns'), xfer);
-
-    var desc = new ActionDescriptor();
-    var ref = new ActionReference();
-    ref.putClass(sTID('adjustmentLayer'));
-    desc.putReference(sTID('null'), ref);
-    var using = new ActionDescriptor();
-    var gm = new ActionDescriptor();
-    gm.putObject(cTID('Grad'), cTID('Grdn'), grad);
-    using.putObject(sTID('type'), sTID('gradientMapClass'), gm);
-    desc.putObject(sTID('using'), sTID('adjustmentLayer'), using);
-    executeAction(sTID('make'), desc, DialogModes.NO);
+    var content = new ActionDescriptor();
+    content.putObject(sTID('gradient'), sTID('gradientClassEvent'), __mcp_gradientDesc('MCP Gradient Map', ${stopsLiteral(stops)}));
+    content.putBoolean(sTID('reverse'), ${reverse});
+    var layer = __mcp_makeContentLayer('adjustmentLayer', 'gradientMapClass', content);
 
     return {
       created: true,
-      layer_name: app.activeDocument.activeLayer.name,
-      reverse: ${reverse ? 'true' : 'false'}
+      layer_name: layer.name,
+      reverse: ${reverse}
     };
+  `,
+
+  /** Gradient fill layer: colours, stops and angle stay editable in Photoshop. */
+  createGradientFillLayer: (stops: GradientStop[], angle: number) => `
+    ${helperFunctions}
+    ${GRADIENT_HELPERS}
+
+    if (app.documents.length === 0) {
+      throw new Error('No active document');
+    }
+    app.displayDialogs = DialogModes.NO;
+
+    var content = new ActionDescriptor();
+    content.putUnitDouble(sTID('angle'), sTID('angleUnit'), ${angle});
+    content.putEnumerated(sTID('type'), sTID('gradientType'), sTID('linear'));
+    content.putObject(sTID('gradient'), sTID('gradientClassEvent'), __mcp_gradientDesc('MCP Gradient', ${stopsLiteral(stops)}));
+    var layer = __mcp_makeContentLayer('contentLayer', 'gradientLayer', content);
+
+    return { created: true, layer_id: layer.id, layer_name: layer.name };
   `,
 
   /**

@@ -13,6 +13,7 @@ User intent glossary
 
 - Map colloquial phrases to the primary tool below.
 - bg.remove — "remove background", "cut out", "isolate subject", "transparent background", "arka planı sil" → `photoshop_recipe_remove_background` (the recipe unlocks a locked Background layer itself — do not rasterize, duplicate, or hide layers first; one recipe call then `photoshop_get_preview`). Follow the photoshop-remove-background skill.
+- bg.edge — "white halo", "white edges around the cutout", "the white in my logo is gone", "kenarda beyaz kalmış" → `photoshop_refine_layer_mask` on a finished cutout; for a new one pass `edge_shift_px`, `defringe_px` or `enclosed_areas` to `photoshop_recipe_remove_background`
 - obj.remove — "remove that person", "erase distraction", "generative remove" → `photoshop_generative_remove` first; fallback `photoshop_recipe_remove_distraction` (content-aware) after manual selection
 - mask.gradient_fade — "fade into background", "gradient mask", "blend subject" → `photoshop_recipe_gradient_fade`; guide `ps.gradient_blend` for atomic chain
 - sky.replace — "replace sky", "fix blown sky", "better clouds" → `photoshop_sky_replacement` when `sky_replacement_native`; else `photoshop_recipe_sky_blend`; guide `ps.composite_blend` for manual composite
@@ -35,6 +36,16 @@ User intent glossary
 - docs.multi — "multi-screen", "multiple files", "all open tabs", "这几个文档", "close these documents" → `photoshop_list_documents` (artboard_count + saved per tab), then `document_id` on `photoshop_get_preview` / save / close. Not a second Photoshop process.
 - type.set — "tracking", "leading", "letter spacing", "line height", "text box", "paragraph text", "字间距", "行高", "排版", "文本框" → pass those fields on `photoshop_create_text_layer` or `photoshop_set_text_style`. Do not use `photoshop_execute_script` for tracking/leading/box.
 - type.mixed — "mixed fonts", "two colors in one line", "混排", "同一文字层" → `photoshop_set_text_ranges` (from inclusive, to exclusive). Do not split into extra layers unless that tool errors.
+- type.read — "which font is this", "read the typography", "turn this design into CSS", "hangi font" → `photoshop_get_text_layers`
+- type.rtl — "Arabic text", "Hebrew", "right to left" → `photoshop_create_text_layer` (sets `direction` itself) or `photoshop_set_text_style` with `direction: "rtl"`
+- shape.create — "button", "box", "line", "arrow", "badge", "buton çiz", "ok ekle", 矩形, 箭头 → `photoshop_create_shape`; later changes with `photoshop_set_shape_style`. Not `photoshop_fill_layer`, which paints pixels.
+- draw.brush — "sketch", "draw by hand", "fırçayla çiz", 用画笔画 → `photoshop_draw_strokes`, all strokes in one call
+- light.camera_raw — "brighten", "warmer", "recover the sky", "remove haze", "sisi azalt", 去雾 → `photoshop_camera_raw`; a folder or RAW files → `photoshop_batch_process_images` with `camera_raw`
+- noise.reduce — "denoise", "remove grain", 降噪 → `photoshop_reduce_noise`
+- body.liquify — "slim the face", "bigger eyes", "yüzü incelt", 液化, 瘦脸 → `photoshop_get_preview`, then `photoshop_liquify` with small moves
+- layer.warp — "curve this text", "wave the flag", "yazıyı kavisli yap" → `photoshop_warp_layer`
+- layer.flip — "mirror this layer", "aynala", 水平翻转 → `photoshop_flip_layer`
+- effect.reflection — "product reflection", "altına yansıma ekle", 倒影 → `photoshop_add_reflection` on a cut-out layer
 
 Degrade paths
 
@@ -46,7 +57,7 @@ Degrade paths
 
 Disambiguation
 
-- "gradient" — prefer linear gradient **on a layer mask** (blend/fade); not a Gradient Fill layer unless the user explicitly asks for a fill layer.
+- "gradient" — prefer linear gradient **on a layer mask** (blend/fade); not a Gradient Fill layer unless the user explicitly asks for a fill layer (`photoshop_fill_gradient` with `editable: true`).
 - "remove" — prefer mask or content-aware inpainting; not deleting the layer unless the user explicitly wants pixels destroyed.
 - "sharpen" — web export sharpen pass → `photoshop_recipe_prepare_for_web`; single-layer sharpen → `photoshop_apply_sharpen`.
 

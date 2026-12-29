@@ -3,6 +3,7 @@ import { TOOL_ANNOTATIONS } from '../../core/tool-annotations.js';
 import { createActionTools } from '../../tools/action-tools.js';
 import { createAdjustmentTools } from '../../tools/adjustment-tools.js';
 import { createArtboardTools } from '../../tools/artboard-tools.js';
+import { createCameraRawTools } from '../../tools/camera-raw-tools.js';
 import { createColorAdjustmentTools } from '../../tools/color-adjustment-tools.js';
 import { createDataTools } from '../../tools/data-tools.js';
 import { createDocumentTools } from '../../tools/document-tools.js';
@@ -26,6 +27,9 @@ import { createSessionTools } from '../../tools/session-tools.js';
 import { createSmartObjectTools } from '../../tools/smart-object-tools.js';
 import { createStackTools } from '../../tools/stack-tools.js';
 import { createStateTools } from '../../tools/state-tools.js';
+import { createShapeTools } from '../../tools/shape-tools.js';
+import { createBrushTools } from '../../tools/brush-tools.js';
+import { createWarpTools } from '../../tools/warp-tools.js';
 import { createStyleTools } from '../../tools/style-tools.js';
 import { createTextTools } from '../../tools/text-tools.js';
 
@@ -69,8 +73,12 @@ export function listToolSurfaces(): ToolSurface[] {
     ...createStateTools(connection),
     ...createGenerativeTools(connection),
     ...createNeuralTools(connection),
+    ...createShapeTools(connection),
+    ...createBrushTools(connection),
+    ...createWarpTools(connection),
     ...createStyleTools(connection),
     ...createColorAdjustmentTools(connection),
+    ...createCameraRawTools(connection),
     ...createDataTools(connection),
     ...createStackTools(connection),
     ...createExportTools(connection),
