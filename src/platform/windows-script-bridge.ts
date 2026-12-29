@@ -25,8 +25,13 @@ export function setWindowsComProgIds(progIds: string[]): void {
   comProgIds = valid.length > 0 ? valid : [DEFAULT_COM_PROG_ID];
 }
 
+export function getWindowsComProgIds(): string[] {
+  return comProgIds;
+}
+
 /**
- * ASCII-only cscript bridge.
+ * ASCII-only cscript bridge, for machines where the PowerShell host does not start.
+ * Windows is phasing VBScript out, so it cannot be the only way.
  *
  * cscript prints WScript.Echo with the system ANSI code page, so any non-ASCII
  * Photoshop result (and any non-ASCII temp path inlined into the .vbs file)

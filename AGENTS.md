@@ -15,7 +15,7 @@
 
 **Prerequisites:** Photoshop running on Windows or macOS, Node.js 18+. This is unofficial and not affiliated with Adobe.
 
-**Tool surface:** 143 MCP tools — 126 atomic `photoshop_*` + 17 recipe `photoshop_recipe_*`; 24 MCP prompt templates (`ps.*`).
+**Tool surface:** 144 MCP tools — 127 atomic `photoshop_*` + 17 recipe `photoshop_recipe_*`; 24 MCP prompt templates (`ps.*`).
 
 ## Architecture (agent view)
 
@@ -90,6 +90,7 @@ Examples: [examples/cursor-config.json](examples/cursor-config.json), [examples/
 | `PHOTOSHOP_SCRIPT_TIMEOUT` | Default ExtendScript timeout in ms (default `30000`, max `600000`) |
 | `PSMCP_UI_TOKEN` | Pin standalone UI API token (see README) |
 | `PSMCP_FEEDBACK` | Set `0` to disable the product-feedback ping question (on by default) |
+| `PSMCP_CLOSE_MESSAGES` | Windows: set `0` to leave Photoshop messages with a single button and Adobe account windows open instead of closing them (on by default) |
 | `PSMCP_UPDATE_CHECK` | Set `0` to disable the daily npm version check and the `UPDATE_AVAILABLE` ping notice (on by default; also off with `NO_UPDATE_NOTIFIER` or `CI`) |
 
 ## Troubleshooting (common agent blockers)
@@ -99,7 +100,7 @@ Examples: [examples/cursor-config.json](examples/cursor-config.json), [examples/
 | Photoshop not found (`photoshop_not_detected`) | Start Photoshop, then `photoshop_ping`. Every tool detects Photoshop on its first call; detection never launches it. Non-standard install: set `PHOTOSHOP_PATH` (macOS: the `.app` bundle, Windows: `Photoshop.exe`) and restart the MCP server. |
 | Tool times out | Retry `photoshop_ping` until it succeeds. Ping runs a short script and returns `extendscript_timeout` while Photoshop is still busy; only then call `get_state`. Pass `timeout_ms` on `photoshop_execute_script` (max 600s), or set `PHOTOSHOP_SCRIPT_TIMEOUT`; batch recipes already use 600s. |
 | `photoshop_starting` | Photoshop is still starting and returned `Error 52: I/O error`. Wait a few seconds, then ping again until it succeeds. |
-| `photoshop_busy` (Windows) | A dialog is open in Photoshop, or Free Transform, crop or text editing is not finished. The script did not run. Ask the user to close or finish it, then ping. |
+| `photoshop_busy` (Windows) | The script did not run. With a quoted text, Photoshop shows that window: tell the user what it says and ask them to answer it, then ping. Without one, Free Transform, crop or text editing is not finished. |
 | Ping always times out | A dialog may be open in Photoshop (save prompt, warning). Scripts cannot close it; ask the user to dismiss it, then ping again. |
 | Scratch disk full | `scratch_disk_full` means Photoshop froze or refused the command because the scratch disk is full. Free at least 100 GB on the OS drive (the default scratch disk), then restart Photoshop. Ping again only after that restart. |
 | Font not in the list | `font_not_found`. Photoshop only lists fonts installed for this user. `photoshop_install_font` copies a `.ttf`/`.otf`/`.ttc` the user already has into the current-user font folder and calls `app.refreshFonts()` so an open Photoshop sees it. Use the returned `postScriptName`. |

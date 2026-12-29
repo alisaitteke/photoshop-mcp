@@ -224,6 +224,9 @@ const STARTUP_HINT =
 /** Written by the Windows bridge when Photoshop rejects the call before running the script. */
 const PHOTOSHOP_BUSY_PATTERN = /\bphotoshop_busy\b/;
 
+const OPEN_WINDOW_HINT =
+  'Photoshop shows this window and takes no scripts until it is answered, so nothing was changed. Tell the user what it says and ask them to answer it in Photoshop, then call photoshop_ping.';
+
 const PHOTOSHOP_BUSY_HINT =
   'Photoshop does not accept scripts right now, so nothing was changed. A dialog is open in Photoshop (a save prompt, a warning or a sign-in window), or an edit is not finished (Free Transform, crop or text being typed). Scripts cannot close it. Ask the user to finish or close it in Photoshop, then call photoshop_ping.';
 
@@ -243,7 +246,7 @@ export function classifyError(message: string): PhotoshopErrorEnvelope {
     return {
       ok: false,
       code: 'photoshop_busy',
-      message: `${message.trim()} ${PHOTOSHOP_BUSY_HINT}`,
+      message: `${message.trim()} ${/photoshop_busy: "/.test(message) ? OPEN_WINDOW_HINT : PHOTOSHOP_BUSY_HINT}`,
       suggested_next_tool: 'photoshop_ping',
     };
   }

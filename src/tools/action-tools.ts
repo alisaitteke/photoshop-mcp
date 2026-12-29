@@ -194,7 +194,7 @@ async function executeCustomScript(
       return atomicFailure({
         ok: false,
         code: 'extendscript_timeout',
-        message: `${message}. No reply within ${timeoutMs}ms, but the script may still be running in Photoshop. Do not send it again: that could apply it twice. Call photoshop_get_script_job with job_id ${jobId} to get its progress and result.`,
+        message: `${message}. The script may still be running in Photoshop (timeout_ms was ${timeoutMs}). Do not send it again: that could apply it twice. Call photoshop_get_script_job with job_id ${jobId} to get its progress and result.`,
         suggested_next_tool: 'photoshop_get_script_job',
         suggested_args: { job_id: jobId },
       });

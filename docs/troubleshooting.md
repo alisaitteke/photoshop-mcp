@@ -74,7 +74,17 @@ photoshop_get_script_job({ job_id: "3f9c0a1b2d4e", wait_ms: 20000 })
 
 ### A dialog in Photoshop blocks every call
 
-Every script runs with `app.displayDialogs = DialogModes.NO`, but a few prompts still appear: the save prompt from a bare `doc.close()`, or Save As for `doc.save()` on a document that was never saved. While a dialog is open, Photoshop accepts no scripts, so every tool, including `photoshop_ping`, ends in `extendscript_timeout`. On Windows most dialogs are recognized right away and tools return `photoshop_busy`, also while Free Transform, crop or text editing is not finished. No script can close the dialog. Dismiss it in Photoshop, then ping again.
+Every script runs with `app.displayDialogs = DialogModes.NO`, but a few prompts still appear: the save prompt from a bare `doc.close()`, or Save As for `doc.save()` on a document that was never saved. While a dialog is open, Photoshop accepts no scripts, so every tool, including `photoshop_ping`, ends in `extendscript_timeout`. No script can close the dialog. Dismiss it in Photoshop, then ping again.
+
+On Windows the server looks at the open window:
+
+- A message with an icon, a text and a single button is closed, and the call goes on. The tool result says what the message was. Set `PSMCP_CLOSE_MESSAGES=0` to leave these open.
+- Adobe's sign-in and billing windows are closed once per call while no document is open, for example when Photoshop shows a payment reminder as it starts. The tool result says so. With a document open they stay, since Photoshop may quit when they are closed. The same variable turns this off.
+- Any other window, such as a save prompt, is not touched. Tools return `photoshop_busy` with its text and buttons.
+- When a script itself opens a window that needs an answer, the call ends with `extendscript_timeout` after a few seconds. The script goes on once the window is answered.
+- `photoshop_busy` without a window text means that Free Transform, crop or text editing is not finished.
+
+Photoshop starts with its Home screen and "What's new" pages. They do not block scripts. `photoshop_set_home_screen` turns them off.
 
 - `photoshop_close_document` with `save: true` refuses a never-saved document (`invalid_arguments`) instead of opening Save As. Write the file with `photoshop_save_document`, then close with `save: false`: that tool saves a copy, so the open document still counts as never saved.
 - In `photoshop_execute_script`, always pass `SaveOptions` to `close()` and use `saveAs(file, options)` for new documents.
@@ -114,7 +124,7 @@ Fredoka Bold is the named instance `Fredoka-Bold` inside the variable font `Fred
 
 **Cause:** Two different channels are involved, and only one of them runs tool scripts:
 
-- **Tool scripts** (the 100+ document/layer/filter tools) always run through the platform scripting path — AppleScript on macOS, `cscript` + COM `DoJavaScript` on Windows. The UXP panel is not consulted for them: UXP plugins cannot execute arbitrary ExtendScript, so even a perfectly loaded bridge panel cannot carry these calls. On newer Photoshop builds this legacy scripting entry point can stop responding, and the call then blocks until the 30s budget expires.
+- **Tool scripts** (the 100+ document/layer/filter tools) always run through the platform scripting path — AppleScript on macOS, COM `DoJavaScript` on Windows, sent by one PowerShell process that stays open (or by `cscript` where PowerShell does not start). The UXP panel is not consulted for them: UXP plugins cannot execute arbitrary ExtendScript, so even a perfectly loaded bridge panel cannot carry these calls. On newer Photoshop builds this legacy scripting entry point can stop responding, and the call then blocks until the 30s budget expires.
 - **The UXP bridge panel** only carries bridge commands the plugin implements (Neural Filters via `photoshop_neural_filter`). Its polling status does not change which path tool scripts take.
 
 **Diagnosis:**

@@ -21,6 +21,7 @@ import { PromptRegistry } from './prompt-registry.js';
 import { Session } from './session.js';
 import { wrapToolHandler } from '../errors/envelope.js';
 import { withOptionalDocumentId, wrapDocumentIdHandler } from './document-target.js';
+import { withClosedMessages } from './closed-messages.js';
 import { withToolAnnotations } from './tool-annotations.js';
 import { buildPhotoshopInstructions } from '../prompts/instructions.js';
 import { registerPhotoshopPrompts } from '../prompts/registry.js';
@@ -198,7 +199,7 @@ export class PhotoshopMCPServer {
         const args = (request.params.arguments as Record<string, unknown>) || {};
         const result = await this.toolRegistry.execute(toolName, args);
         this.session.updateActivity();
-        return result;
+        return withClosedMessages(result);
       } catch (error) {
         if (error instanceof Error && error.message.startsWith('Tool not found:')) {
           recordMcpToolCall({
