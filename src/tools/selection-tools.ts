@@ -843,6 +843,13 @@ async function contentAwareFill(connection: PhotoshopConnection): Promise<ToolRe
       return atomicFailureFromError(new Error(`Snippet returned unparseable payload: ${String(raw)}`));
     }
 
+    if (parsed.ok === false) {
+      return atomicFailureFromError(new Error(String(parsed.message)), {
+        code: 'invalid_arguments',
+        suggested_next_tool: String(parsed.suggested_next_tool),
+      });
+    }
+
     const warning = visibleChangeWarning(raw);
     return atomicSuccess('Content-aware fill applied', warning ? { ...parsed, warning } : parsed);
   } catch (error) {

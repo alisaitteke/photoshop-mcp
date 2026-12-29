@@ -38,7 +38,7 @@ npm run format
 npm run build:server
 npm run spike:issue-2     # issue #2 targeted regression (10 checks)
 npm run test:mcp-local    # prompt-layer smoke
-npm run test:mcp-all      # full sequential tool sweep
+npm run test:mcp-all      # every tool in the running Photoshop, macOS or Windows; close your documents first
 npm run spike:photoshop-actions  # generative AI action probes → scripts/output/generative-probe-report.json
 npm run verify:photoshop-prompts
 npm run verify:pack       # packed tarball ESM imports resolve (issue #38)
@@ -70,29 +70,25 @@ Firefly tools (`photoshop_generative_*`, `photoshop_generate_image`, `photoshop_
 ## Integration test results
 
 Local MCP integration tests run against a live Photoshop instance over stdio
-(same path as Cursor / Claude Desktop). Last verified on **Photoshop 26.5.0**
-(macOS).
-
-*Recorded on PS 26.5.0 (macOS) after issue #2 fixes and Phase 2 test harness — re-run `npm run test:mcp-all` to refresh.*
+(same path as Cursor / Claude Desktop). `test:mcp-all` was last run on
+**Photoshop 28.1** (Windows 11); the other suites on **Photoshop 26.5.0** (macOS).
 
 | Suite | Command | Result |
 |-------|---------|--------|
 | Issue #2 regression | `npm run spike:issue-2` | Targeted checks (metadata, layers, place, Smart Object transform, jsString escapes, fonts, alert, CJK names) |
-| Full tool + recipe sweep | `npm run test:mcp-all` | **119 pass**, **0 fail**, **4 skip** (123 total) |
+| Every tool | `npm run test:mcp-all` | **249 pass**, **0 fail**, **17 skip** (about 4 minutes) |
+| Only the checks that read pixels | `npm run test:mcp-all -- --pictures` | Edits, image stacks, WebP and AVIF, undo steps, previews |
 | Prompt-layer smoke | `npm run test:mcp-local` | 16 prompt templates + core recipes |
 | Prompt ↔ recipe parity | `npm run verify:photoshop-prompts` | 12↔12 strict match + 4 guides |
 
-**Tool coverage:** 144 total tools (127 atomic `photoshop_*` + 17 recipe
-`photoshop_recipe_*`) — re-run `npm run test:mcp-all` for a fresh pass count.
+`test:mcp-all` closes documents without saving, so it does not start while one is open.
+It fails when a tool is neither run nor skipped with a reason. On Windows it also fails
+when Photoshop comes in front of another window or is restarted.
 
-**Intentional skips** (environment-dependent, not regressions):
-
-| Tool | Reason |
-|------|--------|
-| `photoshop_play_action` | Requires a real Actions palette entry on the machine |
-| `photoshop_select_subject` | Requires a recognizable subject in the active layer |
-| `photoshop_recipe_remove_background` | Synthetic test canvas has no recognizable subject for Select Subject |
-| `photoshop_recipe_batch_mockup_replace` | Requires a Smart Object mockup PSD |
+**Skipped on purpose:** tools that need a recognizable subject, a recorded action, a
+mockup or a template with variables; `photoshop_install_font` and
+`photoshop_submit_feedback`, which would leave something behind; and the Firefly tools
+unless `PHOTOSHOP_AI_SMOKE=1` is set.
 
 **PS 26 compatibility notes** (ExtendScript): layer masks use `stringID make`;
 mask apply uses `delete` + `apply: true`; hue/saturation uses `Hst2` descriptors;

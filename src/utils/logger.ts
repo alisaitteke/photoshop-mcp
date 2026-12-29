@@ -1,3 +1,5 @@
+import { writeLog } from './log-output.js';
+
 export enum LogLevel {
   DEBUG = 0,
   INFO = 1,
@@ -46,7 +48,7 @@ export class Logger {
     const logMessage = `${prefix} ${message} ${formattedArgs}`.trim();
     
     // Always write to stderr, never stdout
-    process.stderr.write(logMessage + '\n');
+    writeLog(logMessage + '\n');
   }
 
   debug(message: string, ...args: unknown[]) {

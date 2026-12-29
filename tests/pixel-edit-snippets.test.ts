@@ -4,6 +4,7 @@ import { ExtendScriptSnippets, MCP_LAYER_MASK_HELPERS } from '../src/api/extends
 import { createFilterTools } from '../src/tools/filter-tools.js';
 import { createSelectionTools } from '../src/tools/selection-tools.js';
 import type { PhotoshopConnection } from '../src/platform/connection.js';
+import { inlineSuspendHistory } from './helpers/suspend-history.js';
 
 type Target = 'pixels' | 'mask' | 'alpha' | 'quickmask';
 
@@ -96,6 +97,8 @@ function fakePhotoshop(options: FakeOptions = {}) {
     width: px(10),
     height: px(10),
     componentChannels: components,
+    suspend() {},
+    resume() {},
     get quickMaskMode() {
       return state.target === 'quickmask';
     },
@@ -188,8 +191,8 @@ function fakePhotoshop(options: FakeOptions = {}) {
   };
 
   const run = (snippet: string): Record<string, unknown> =>
-    runInNewContext(`(function () {${snippet}\n})()`, sandbox) as Record<string, unknown>;
-  return { state, run };
+    runInNewContext(`(function () {${inlineSuspendHistory(snippet)}\n})()`, sandbox) as Record<string, unknown>;
+  return { state, layer, run };
 }
 
 const PIXEL_SNIPPETS: Array<[string, () => string]> = [
@@ -229,16 +232,18 @@ describe.each(PIXEL_SNIPPETS)('%s', (_name, snippet) => {
     expect(ps.state.otherEdits).toEqual([]);
   });
 
-  it('fails when Photoshop records no history state', () => {
+  it('fails or warns when Photoshop drops the command', () => {
     const ps = fakePhotoshop({ dropsCommands: true });
     let message: unknown;
     try {
       const result = ps.run(snippet());
-      message = result.ok === false ? result.message : 'reported success';
+      message = result.ok === false ? result.message : result;
     } catch (error) {
       message = (error as Error).message;
     }
-    expect(message).toMatch(/did not run/);
+    // A script that runs as one undo step cannot see its own history states.
+    if (snippet().includes('suspendHistory')) expect(message).toMatchObject({ visible_change: false });
+    else expect(message).toMatch(/did not run/);
   });
 
   it('flags an edit that left the visible pixels alone', () => {
@@ -250,6 +255,19 @@ describe.each(PIXEL_SNIPPETS)('%s', (_name, snippet) => {
     const ps = fakePhotoshop({ noHistoryId: true });
     ps.run(snippet());
     expect(ps.state.pixelEdits).toHaveLength(1);
+  });
+});
+
+describe('content-aware fill on a layer without pixels', () => {
+  it.each(['SMART', 'TEXT'])('names the layer instead of failing in Photoshop (%s)', (kind) => {
+    const { run, state, layer } = fakePhotoshop();
+    layer.kind = kind;
+    expect(run(ExtendScriptSnippets.contentAwareFill())).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('"photo"'),
+      suggested_next_tool: 'photoshop_rasterize_layer',
+    });
+    expect(state.pixelEdits).toEqual([]);
   });
 });
 

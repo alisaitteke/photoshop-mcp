@@ -9,13 +9,14 @@ import {
 } from './atomic-shared.js';
 import { BATCH_SCRIPT_TIMEOUT_MS } from '../platform/script-timeout.js';
 
+/** Ids of the renderers in Photoshop's Statistics script. */
 const STACK_MODES = {
-  mean: 'stackModeMean',
-  median: 'stackModeMedian',
-  maximum: 'stackModeMaximum',
-  minimum: 'stackModeMinimum',
-  summation: 'stackModeSummation',
-  stddev: 'stackModeStandardDeviation',
+  mean: 'avrg',
+  median: 'medn',
+  maximum: 'maxx',
+  minimum: 'minn',
+  summation: 'summ',
+  stddev: 'stdv',
 } as const;
 type StackMode = keyof typeof STACK_MODES;
 

@@ -257,7 +257,7 @@ describe('detector fallback paths', () => {
   });
 });
 
-describe('detector with PHOTOSHOP_PATH inside the bundle (#72)', () => {
+describe.skipIf(process.platform === 'win32')('detector with PHOTOSHOP_PATH inside the bundle (#72)', () => {
   let root: string;
   let savedPath: string | undefined;
 

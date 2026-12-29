@@ -137,8 +137,9 @@ describe('WindowsExecutor reads the UTF-16 result file', () => {
   });
 
   function runner(): ScriptRunner['executeScript'] {
-    const executor = new WindowsExecutor();
-    return (executor as unknown as ScriptRunner).executeScript.bind(executor);
+    const executor = new WindowsExecutor() as unknown as ScriptRunner & { bridge: null };
+    executor.bridge = null;
+    return executor.executeScript.bind(executor);
   }
 
   it('returns CJK text from the result file instead of stdout', async () => {

@@ -91,7 +91,7 @@ export class PhotoshopAPIFactory {
     // Determine which API to use based on version
     const apiType = await this.determineAPIType(info.version);
 
-    this.logger.info(`Creating ${apiType} API for Photoshop version ${info.version}`);
+    this.logger.debug(`Creating ${apiType} API for Photoshop version ${info.version}`);
 
     if (apiType === 'UXP') {
       return new UXPPhotoshopAPI();

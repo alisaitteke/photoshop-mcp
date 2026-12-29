@@ -28,6 +28,18 @@ window. No code, no scripts, no IDE required.
 
 > **Note:** This is an unofficial, community-maintained project and is not affiliated with or endorsed by Adobe Inc.
 
+## What's new
+
+| Date | Version | What you get |
+| :-- | :-- | :-- |
+| **Dec 29** | 1.9 | Windows is about 3× faster, and Photoshop's own messages no longer stop the AI |
+| **Dec 29** | 1.8 | Whole folders in one go, cleaner cut-out edges, shapes, brush strokes, Camera Raw |
+| **Dec 23** | 1.7.40 | Generative Fill runs through Firefly's current command |
+| **Oct 1** | 1.7.31 | The Photoshop preview shows up inside the chat |
+| **Sep 28** | 1.7.23 | Instant edits with Jev, without an LLM call |
+
+[All changes](CHANGELOG.md)
+
 ## New: instant edits with Jev
 
 <p align="center">
@@ -69,11 +81,12 @@ Long scripts can run in the background while you check their progress.
 
 - ✂️ **Remove backgrounds** — subject isolated with a clean, editable mask
 - 👤 **Retouch portraits** — skin smoothing, tone fixes, dodge & burn setup
-- 🌐 **Export for web & social** — sRGB, sharpened, correctly sized for Instagram, X, and more
+- 🌐 **Export for web & social** — sRGB, sharpened, correctly sized for Instagram, X, and more; PNG, JPEG, WebP or AVIF
 - 🎞️ **Make carousels** — split one wide design into seamless, numbered slides
 - 💧 **Watermark in bulk** — a whole folder of photos in one go, originals untouched
 - 🗂️ **Work in batches** — cut out, resize and export a folder of images, save layers as PNGs, rename many layers at once
 - ☀️ **Correct photos** — light, white balance, haze and noise, camera RAW folders included
+- 🧱 **Stack photos** — combine shots of one scene to remove passers-by or reduce noise
 - 🔷 **Draw and shape** — editable buttons, arrows and lines, brush strokes, liquify-style reshaping
 - 🎨 **Color grade & more** — film looks, sky replacement, generative fill (Adobe account required)
 - ⏪ **Stay safe** — every multi-step "recipe" is a single undo step in Photoshop
@@ -168,6 +181,13 @@ Or add this to your MCP client's config (Cursor, Claude Desktop, …):
   }
 }
 ```
+
+### On Windows
+
+The AI works in Photoshop in the background while you use another window. Photoshop's
+own messages with a single button are closed for you, and the AI tells you what they
+said. Anything that needs a decision, such as a save prompt, waits for you. The Home
+screen goes away when you ask for it: "hide the Photoshop Home screen".
 
 ## How it works
 

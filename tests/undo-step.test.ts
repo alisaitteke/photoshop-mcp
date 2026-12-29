@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ExtendScriptSnippets } from '../src/api/extendscript.js';
 import { asOneUndoStep } from '../src/api/undo-step.js';
+import { inlineSuspendHistory } from './helpers/suspend-history.js';
 
-/** Runs a snippet. Photoshop evaluates the suspendHistory code in the scope of the caller, as eval does. */
 function run(script: string, doc: Record<string, any> | null, history: string[] = []) {
   let suspended = false;
   const step = (name: string) => {
@@ -23,11 +23,7 @@ function run(script: string, doc: Record<string, any> | null, history: string[] 
     },
   };
   const app = { documents: document ? [document] : [], activeDocument: document, step };
-  const body = script.replace(
-    /__undoDoc\.suspendHistory\(([\s\S]*?)\n\s*\);/,
-    '__undoDoc.suspend(); eval([$1][1]); __undoDoc.resume([$1][0]);'
-  );
-  return new Function('app', 'AnchorPosition', body)(app, { MIDDLECENTER: 1 });
+  return new Function('app', 'AnchorPosition', inlineSuspendHistory(script))(app, { MIDDLECENTER: 1 });
 }
 
 describe('asOneUndoStep', () => {
@@ -54,6 +50,12 @@ describe('asOneUndoStep', () => {
     ['photoshop_create_text_layer', ExtendScriptSnippets.createTextLayer('a')],
     ['photoshop_set_text_style', ExtendScriptSnippets.setTextStyle('{}')],
     ['photoshop_create_layer', ExtendScriptSnippets.newLayer('a')],
+    ['photoshop_fill_layer', ExtendScriptSnippets.fillLayer(1, 2, 3)],
+    ['photoshop_fill_gradient', ExtendScriptSnippets.fillLinearGradient(0, 0, 0, 9, 9, 9, 'left_to_right')],
+    ['photoshop_content_aware_fill', ExtendScriptSnippets.contentAwareFill()],
+    ['photoshop_adjust_hue_saturation', ExtendScriptSnippets.adjustHueSaturation(1, 2, 3)],
+    ['photoshop_desaturate', ExtendScriptSnippets.desaturate()],
+    ['photoshop_place_image', ExtendScriptSnippets.placeImage('/a.png')],
   ])('%s is one step', (_tool, script) => {
     expect(script.match(/__undoDoc\.suspendHistory\(/g)).toHaveLength(1);
   });

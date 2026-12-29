@@ -1,17 +1,20 @@
 /**
- * Sequential local integration test for every photoshop-mcp tool.
- * Run: npx tsx scripts/test-all-mcp-tools.ts
+ * Runs every tool against the Photoshop on this computer, macOS or Windows.
+ * Run: npm run test:mcp-all
+ * Only the checks that read pixels: npm run test:mcp-all -- --pictures
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { execSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { createWriteStream, mkdirSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runImageChecks, runNewerTools, watchFocus, type LiveTest, type ToolReply } from './live-test-checks.js';
+import { writePng } from './live-test-files.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TEST_CHAT_ID = 'local-mcp-test-all';
+const CALL_TIMEOUT = { timeout: 300_000 };
 const EXPORT_DIR = join(homedir(), '.photoshop-mcp', 'exports', TEST_CHAT_ID);
 
 type ToolOutcome = 'pass' | 'fail' | 'skip';
@@ -55,7 +58,36 @@ class ToolTestRunner {
   private layerName = 'MCP_Paint';
   private textLayerName = 'MCP_Text';
 
+  /** Called before each tool. */
+  onCall?: (name: string) => void;
+
   constructor(private client: Client) {}
+
+  async call(name: string, args: Record<string, unknown> = {}): Promise<ToolReply> {
+    this.onCall?.(name);
+    const result = await this.client.callTool({ name, arguments: args }, undefined, CALL_TIMEOUT);
+    const image = (result.content as Array<{ type: string; data?: string }>).find((c) => c.type === 'image');
+    return {
+      isError: result.isError === true,
+      text: textFrom(result),
+      image: image?.data ? Buffer.from(image.data, 'base64') : undefined,
+    };
+  }
+
+  async check(label: string, test: () => Promise<string>): Promise<void> {
+    const started = Date.now();
+    let outcome: ToolOutcome = 'pass';
+    let detail: string;
+    try {
+      detail = await test();
+    } catch (error) {
+      outcome = 'fail';
+      detail = error instanceof Error ? error.message : String(error);
+    }
+    const ms = Date.now() - started;
+    this.record(label, outcome, short(detail, 900), ms);
+    console.log(`  ${outcome === 'pass' ? 'OK  ' : 'FAIL'} ${label} (${ms}ms) — ${short(detail, 900)}`);
+  }
 
   async run(
     name: string,
@@ -70,9 +102,9 @@ class ToolTestRunner {
 
     const started = Date.now();
     try {
-      const result = await this.client.callTool({ name, arguments: args });
+      const result = await this.call(name, args);
       const ms = Date.now() - started;
-      const body = textFrom(result);
+      const body = result.text;
 
       if (opts.expectError) {
         if (result.isError) {
@@ -143,10 +175,7 @@ class ToolTestRunner {
 }
 
 function writeTestPng(path: string): void {
-  execSync(
-    `python3 -c "import struct,zlib,binascii; w=h=64; rows=b''.join(b'\\x00'+b'\\xff\\x00\\x00'*w for _ in range(h)); comp=zlib.compress(rows,9); crc=lambda t,d: struct.pack('>I',binascii.crc32(t+d)&0xffffffff); ch=lambda t,d: struct.pack('>I',len(d))+t+d+crc(t,d); png=b'\\x89PNG\\r\\n\\x1a\\n'+ch(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+ch(b'IDAT',comp)+ch(b'IEND',b''); open('${path}','wb').write(png)"`,
-    { stdio: 'ignore' }
-  );
+  writePng(path, 64, 64, () => [255, 0, 0]);
 }
 
 async function main(): Promise<void> {
@@ -159,20 +188,27 @@ async function main(): Promise<void> {
   writeTestPng(join(assetsDir, 'asset-b.png'));
 
   const transport = new StdioClientTransport({
-    command: 'npx',
-    args: ['tsx', join(ROOT, 'src/index.ts')],
+    command: process.execPath,
+    args: ['--import', 'tsx', join(ROOT, 'src/index.ts')],
     env: {
       ...process.env,
       LOG_LEVEL: '0',
+      ANALYTICS_DISABLED: '1',
+      PSMCP_FEEDBACK: '0',
+      PSMCP_UPDATE_CHECK: '0',
       PHOTOSHOP_EXPORT_CHAT_ID: TEST_CHAT_ID,
     },
     stderr: 'pipe',
     cwd: ROOT,
   });
 
+  transport.stderr?.pipe(createWriteStream(join(EXPORT_DIR, 'server.log')));
+
   const client = new Client({ name: 'test-all-tools', version: '1.0.0' });
   await client.connect(transport);
   const t = new ToolTestRunner(client);
+  const focus = watchFocus();
+  t.onCall = (name) => focus?.during(name);
 
   console.log('\n=== Phase 0: Session bootstrap ===');
   await t.run('photoshop_ping', {}, { required: true });
@@ -180,12 +216,37 @@ async function main(): Promise<void> {
   await t.run('photoshop_get_capabilities', {}, { required: true });
   await t.run('photoshop_get_state');
 
-  await t.run('photoshop_execute_script', {
-    code: `while (app.documents.length > 0) { app.activeDocument.close(SaveOptions.DONOTSAVECHANGES); } return { documentsClosed: true };`,
-  });
+  const open = await t.call('photoshop_execute_script', { code: 'return { open: app.documents.length };' });
+  if (!/"open":\s*0\b/.test(open.text)) {
+    console.error('\nClose the documents in Photoshop first. This test closes everything without saving.');
+    await transport.close();
+    process.exit(2);
+  }
+
+  const closeAll = {
+    code: `while (app.documents.length > 0) { app.activeDocument.close(SaveOptions.DONOTSAVECHANGES); } return { closed: true };`,
+  };
+  const live: LiveTest = {
+    run: (name, args, opts) => t.run(name, args, opts),
+    call: (name, args) => t.call(name, args),
+    check: (label, test) => t.check(label, test),
+    assetsDir,
+    exportDir: EXPORT_DIR,
+  };
+
+  if (process.argv.includes('--pictures')) {
+    await runImageChecks(live);
+    await t.run('photoshop_execute_script', closeAll);
+    focus?.stop();
+    t.summary();
+    await transport.close();
+    process.exit(t.getResults().some((r) => r.outcome === 'fail') ? 1 : 0);
+  }
 
   console.log('\n=== Phase 1: Document ===');
   await t.run('photoshop_create_document', { width: 800, height: 600 }, { required: true });
+  await t.run('photoshop_get_document_info');
+  await t.run('photoshop_list_documents');
 
   {
     const docInfoResult = await client.callTool({ name: 'photoshop_get_document_info', arguments: {} });
@@ -970,7 +1031,26 @@ async function main(): Promise<void> {
   console.log('\n=== Phase 17: Cleanup ===');
   await t.run('photoshop_close_document', { save: false });
 
-  console.log('\n=== Phase 18: Prompt templates (16 recipes) ===');
+  await t.run('photoshop_execute_script', closeAll);
+
+  await runNewerTools(live);
+  await t.run('photoshop_execute_script', closeAll);
+  await runImageChecks(live);
+  await t.run('photoshop_execute_script', closeAll);
+
+  if (focus) {
+    await t.check('Photoshop stays behind other windows', async () => {
+      if (focus.stolenBy.length > 0) throw new Error(`came to the front during: ${focus.stolenBy.join(', ')}`);
+      return 'never came to the front';
+    });
+    await t.check('Photoshop keeps running', async () => {
+      if (focus.processes.size !== 1) throw new Error(`process ids: ${[...focus.processes].join(', ')}`);
+      return `process ${[...focus.processes][0]}`;
+    });
+    focus.stop();
+  }
+
+  console.log('\n=== Phase 27: Prompt templates ===');
   const prompts = [
     ['ps.remove_background', { feather_px: '1', keep_shadow: 'false' }],
     ['ps.enhance_portrait', { intensity: 'medium', skin_smoothing: 'true' }],
@@ -981,7 +1061,7 @@ async function main(): Promise<void> {
     ['ps.batch_mockup_replace', { smart_object_layer_name: 'Screen', assets_dir: assetsDir }],
     ['ps.organize_layers', { auto_group: 'true', preserve: 'true' }],
     ['ps.gradient_fade', { direction: 'bottom_to_top' }],
-    ['ps.sky_blend', { sky_image_path: '/tmp/photoshop-mcp-test.png', horizon_pct: '45' }],
+    ['ps.sky_blend', { sky_image_path: testPng, horizon_pct: '45' }],
     ['ps.dodge_burn', { blend_mode: 'overlay' }],
     ['ps.remove_distraction', { feather_px: '1' }],
     ['ps.split_carousel', { slides: '3' }],
@@ -1007,14 +1087,17 @@ async function main(): Promise<void> {
     }
   }
 
+  await t.check('every tool is part of this test', async () => {
+    const { tools } = await client.listTools();
+    const seen = new Set(t.getResults().map((r) => r.name));
+    const missing = tools.map((tool) => tool.name).filter((name) => !seen.has(name));
+    if (missing.length > 0) throw new Error(`not tested: ${missing.join(', ')}`);
+    return `${tools.length} tools`;
+  });
+
   t.summary();
   await transport.close();
-
-  const failed = t.getResults().filter((r) => r.outcome === 'fail').length;
-  const requiredTools = 82;
-  const passedTools = t.getResults().filter((r) => r.outcome === 'pass' && r.name.startsWith('photoshop_')).length;
-  console.log(`\nTool coverage: ${passedTools}/${requiredTools} atomic+recipe tools passed.`);
-  process.exit(failed > 0 ? 1 : 0);
+  process.exit(t.getResults().some((r) => r.outcome === 'fail') ? 1 : 0);
 }
 
 main().catch((err) => {

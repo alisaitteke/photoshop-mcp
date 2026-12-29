@@ -1,7 +1,6 @@
 /**
  * Runs a snippet body as one history step, so a single undo takes all of it back.
- * When the body throws, the document goes back to where it was. Not for bodies that
- * compare history states to see whether an edit took effect.
+ * When the body throws, the document goes back to where it was.
  */
 export function asOneUndoStep(name: string, body: string): string {
   return `

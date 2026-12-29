@@ -21,7 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Windows: when a dialog is open in Photoshop, tools return `photoshop_busy` and say what to do. They returned `unknown` with an empty message before. A call that Photoshop rejects for a moment is sent again for up to two seconds.
 - Line breaks in text start a new line in `photoshop_create_text_layer`, `photoshop_update_text_content` and `photoshop_recipe_batch_watermark`. The text stayed on one line before.
-- One undo takes back all of `photoshop_create_text_layer`, `photoshop_set_text_style`, `photoshop_create_layer` and `photoshop_fit_layer_to_document`. They made two to eight steps before. When one of them fails, the document goes back to where it was.
+- `photoshop_set_active_document` with a `document_id` switches the document. It answered that it had, but the previous document was active again right after.
+- `photoshop_image_stack` works. It answered that it needs two images however many it got. A file that is open in Photoshop stays open and unchanged.
+- `photoshop_export_as` and `photoshop_export_artboards` save WebP and AVIF. They always returned `version_unsupported`. A document that is not 8-bit RGB is converted in a copy.
+- Windows: the server no longer stops for good when the AI app does not read its log. That happened after about 100 KB of messages.
+- `photoshop_content_aware_fill` says to rasterize a Smart Object or text layer first, instead of returning a general Photoshop error.
+- One undo takes back all of `photoshop_create_text_layer`, `photoshop_set_text_style`, `photoshop_create_layer`, `photoshop_fit_layer_to_document`, `photoshop_fill_layer`, `photoshop_fill_gradient`, `photoshop_content_aware_fill`, `photoshop_adjust_hue_saturation`, `photoshop_desaturate` and `photoshop_place_image`. They made two to eight steps before, so an undo after `photoshop_fill_layer` left the color in place. When one of them fails, the document goes back to where it was.
 
 ## [1.8.2] - 2026-12-29
 

@@ -97,6 +97,16 @@ describe('wrapDocumentIdHandler', () => {
     }
   });
 
+  it('does not pin the id of the tool that switches documents', async () => {
+    let seen: number | undefined = 1;
+    const handler = wrapDocumentIdHandler('photoshop_set_active_document', async () => {
+      seen = getTargetDocumentId();
+      return { content: [] };
+    });
+    await handler({ document_id: 42 });
+    expect(seen).toBeUndefined();
+  });
+
   it('pins a positive id and treats 0 as the active document', async () => {
     const seen: Array<number | undefined> = [];
     const handler = wrapDocumentIdHandler('photoshop_get_state', async () => {

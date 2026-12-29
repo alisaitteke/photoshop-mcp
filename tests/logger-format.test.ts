@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeLog } from '../src/utils/log-output.js';
 import { Logger, LogLevel } from '../src/utils/logger.js';
+
+vi.mock('../src/utils/log-output.js', () => ({ writeLog: vi.fn() }));
 
 let savedLevel: string | undefined;
 
@@ -11,17 +14,12 @@ beforeEach(() => {
 afterEach(() => {
   if (savedLevel === undefined) delete process.env.LOG_LEVEL;
   else process.env.LOG_LEVEL = savedLevel;
-  vi.restoreAllMocks();
+  vi.mocked(writeLog).mockReset();
 });
 
 function logged(...args: unknown[]): string {
-  const writes: string[] = [];
-  vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
-    writes.push(String(chunk));
-    return true;
-  });
   new Logger('Test', LogLevel.DEBUG).error('Script execution failed:', ...args);
-  return writes.join('');
+  return vi.mocked(writeLog).mock.calls.flat().join('');
 }
 
 describe('Logger argument formatting', () => {

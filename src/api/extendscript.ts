@@ -256,26 +256,57 @@ function __mcp_exportDoc(doc, outFile, format, quality) {
     doc.exportDocument(outFile, ExportType.SAVEFORWEB, opts);
     return { ok: true, method: 'save_for_web' };
   }
-  var saveCandidates = format === 'WEBP'
-    ? ['WebPSaveOptions']
-    : ['AVIFSaveOptions', 'AvifSaveOptions'];
-  var lastError = '';
-  for (var c = 0; c < saveCandidates.length; c++) {
-    try {
-      var opts2 = eval('new ' + saveCandidates[c] + '()');
-      try { opts2.quality = quality; } catch (eQ) {}
-      doc.saveAs(outFile, opts2, true, Extension.LOWERCASE);
-      return { ok: true, method: 'native_save_as' };
-    } catch (eSave) {
-      lastError = eSave.message || String(eSave);
+  var previous = app.activeDocument;
+  var copy = null;
+  try {
+    app.activeDocument = doc;
+    if (doc.mode !== DocumentMode.RGB || (format === 'WEBP' && doc.bitsPerChannel !== BitsPerChannelType.EIGHT)) {
+      copy = doc.duplicate('__mcp_export__', true);
+      app.activeDocument = copy;
+      if (copy.mode !== DocumentMode.RGB) copy.changeMode(ChangeMode.RGB);
+      if (format === 'WEBP') copy.bitsPerChannel = BitsPerChannelType.EIGHT;
     }
+    __mcp_saveCopyAs(outFile, format, quality);
+    if (!new File(outFile.fsName || outFile.path).exists) throw new Error('no file was written');
+    return { ok: true, method: 'native_save_as' };
+  } catch (eSave) {
+    return {
+      ok: false,
+      code: 'version_unsupported',
+      message: format + ' export not available in this Photoshop build: ' + (eSave.message || String(eSave)),
+      suggested_next_tool: 'photoshop_save_document'
+    };
+  } finally {
+    if (copy) copy.close(SaveOptions.DONOTSAVECHANGES);
+    app.activeDocument = previous;
   }
-  return {
-    ok: false,
-    code: 'version_unsupported',
-    message: format + ' export not available in this Photoshop build: ' + lastError,
-    suggested_next_tool: 'photoshop_save_document'
-  };
+}
+
+/** The DOM has no save options for WebP and AVIF. */
+function __mcp_saveCopyAs(outFile, format, quality) {
+  var id = function (name) { return app.stringIDToTypeID(name); };
+  var options = new ActionDescriptor();
+  if (format === 'WEBP') {
+    options.putEnumerated(id('compression'), id('WebPCompression'), id('compressionLossy'));
+    options.putInteger(id('quality'), quality);
+  } else {
+    options.putEnumerated(id('colorCompression'), id('AVIFCompression'), id('compressionLossy'));
+    options.putInteger(id('colorQuality'), quality);
+    options.putEnumerated(id('alphaCompression'), id('AVIFCompression'), id('compressionLossless'));
+    options.putInteger(id('alphaQuality'), 100);
+    options.putEnumerated(id('colorFormat'), id('AVIFColorFormat'), id('AVIFFormat444'));
+    options.putEnumerated(id('sampleDepth'), id('AVIFSampleDepth'), id('AVIFDepth10bit'));
+    options.putInteger(id('encoderSpeed'), 6);
+  }
+  options.putBoolean(id('includeXMPData'), false);
+  options.putBoolean(id('includeEXIFData'), false);
+  options.putBoolean(id('includePsExtras'), false);
+  var save = new ActionDescriptor();
+  save.putObject(id('as'), id(format === 'WEBP' ? 'WebPFormat' : 'AVIFFormat'), options);
+  save.putPath(id('in'), outFile);
+  save.putBoolean(id('copy'), true);
+  save.putBoolean(id('lowerCase'), true);
+  executeAction(id('save'), save, DialogModes.NO);
 }
 `;
 
@@ -401,6 +432,8 @@ function __mcp_historyStateId() {
 }
 
 function __mcp_runRecorded(edit) {
+  // Inside one undo step Photoshop records nothing until the step ends.
+  if (typeof __undoWork !== 'undefined') return edit();
   var before = __mcp_historyStateId();
   edit();
   if (before !== null && __mcp_historyStateId() === before) {
@@ -1380,7 +1413,7 @@ export const ExtendScriptSnippets = {
    * Photoshop scales a placed file to its print size and to fit the canvas, and the
    * layer bounds leave out transparent margins. originalSize undoes both.
    */
-  placeImage: (filePath: string, x = 0, y = 0, originalSize = false) => `
+  placeImage: (filePath: string, x = 0, y = 0, originalSize = false) => asOneUndoStep('Place Image', `
     ${helperFunctions}
     ${getContextInfo}
     
@@ -1473,7 +1506,7 @@ export const ExtendScriptSnippets = {
       // Place succeeded; layer metadata is best-effort
     }
     return result;
-  `,
+  `),
 
   /**
    * Open an image file as a new document
@@ -1618,7 +1651,7 @@ export const ExtendScriptSnippets = {
    * selection, otherwise select the whole canvas, fill, then deselect.
    * Background / fully-locked layers cannot be filled, so fail clearly.
    */
-  fillLayer: (red: number, green: number, blue: number, requireSelection = false) => `
+  fillLayer: (red: number, green: number, blue: number, requireSelection = false) => asOneUndoStep('Fill Layer', `
     ${helperFunctions}
     ${MCP_PIXEL_EDIT_HELPERS}
     ${SELECTION_EXISTS_HELPER}
@@ -1667,7 +1700,7 @@ export const ExtendScriptSnippets = {
       layerName: layer.name,
       color: { red: ${red}, green: ${green}, blue: ${blue} }
     };
-  `,
+  `),
 
   /**
    * Two-color linear gradient on the active layer's pixels (not the mask).
@@ -1688,7 +1721,7 @@ export const ExtendScriptSnippets = {
       top_to_bottom: { fromH: 50, fromV: 0, toH: 50, toV: 100 },
       bottom_to_top: { fromH: 50, fromV: 100, toH: 50, toV: 0 },
     }[direction];
-    return `
+    return asOneUndoStep('Fill Gradient', `
     ${helperFunctions}
     ${MCP_PIXEL_EDIT_HELPERS}
     ${SELECTION_EXISTS_HELPER}
@@ -1789,7 +1822,7 @@ export const ExtendScriptSnippets = {
       from: { red: ${fromRed}, green: ${fromGreen}, blue: ${fromBlue} },
       to: { red: ${toRed}, green: ${toGreen}, blue: ${toBlue} }
     };
-  `;
+  `);
   },
 
   /**
@@ -2446,7 +2479,7 @@ export const ExtendScriptSnippets = {
    * throw here. The correct path is the "HStr" Action Descriptor which
    * matches the Image > Adjustments > Hue/Saturation menu command.
    */
-  adjustHueSaturation: (hue: number, saturation: number, lightness: number) => `
+  adjustHueSaturation: (hue: number, saturation: number, lightness: number) => asOneUndoStep('Hue/Saturation', `
     ${helperFunctions}
     ${MCP_PIXEL_EDIT_HELPERS}
 
@@ -2508,7 +2541,7 @@ export const ExtendScriptSnippets = {
       saturation: ${saturation},
       lightness: ${lightness}
     };
-  `,
+  `),
 
   /**
    * Auto levels adjustment
@@ -2585,7 +2618,7 @@ export const ExtendScriptSnippets = {
   /**
    * Desaturate (convert to grayscale without changing color mode)
    */
-  desaturate: () => `
+  desaturate: () => asOneUndoStep('Desaturate', `
     ${helperFunctions}
     ${MCP_PIXEL_EDIT_HELPERS}
 
@@ -2634,7 +2667,7 @@ export const ExtendScriptSnippets = {
       visible_change: visibleChange,
       adjustment: 'Desaturate'
     };
-  `,
+  `),
 
   /**
    * Invert colors
@@ -3195,12 +3228,21 @@ export const ExtendScriptSnippets = {
   /**
    * Content-aware fill on the current pixel selection.
    */
-  contentAwareFill: () => `
+  contentAwareFill: () => asOneUndoStep('Content-Aware Fill', `
     ${helperFunctions}
     ${MCP_PIXEL_EDIT_HELPERS}
 
     if (app.documents.length === 0) {
       throw new Error('No active document');
+    }
+    var layer = app.activeDocument.activeLayer;
+    if (layer.typename === 'LayerSet' || layer.kind !== LayerKind.NORMAL) {
+      return {
+        ok: false,
+        code: 'layer_not_raster',
+        message: 'Content-aware fill needs a pixel layer, and "' + layer.name + '" is not one. Rasterize it first, or activate the layer that holds the pixels.',
+        suggested_next_tool: 'photoshop_rasterize_layer'
+      };
     }
     __mcp_targetLayerPixels();
 
@@ -3222,7 +3264,7 @@ export const ExtendScriptSnippets = {
       visible_change: visibleChange,
       filled: true
     };
-  `,
+  `),
 
   /**
    * Create layer mask from selection
@@ -4933,37 +4975,38 @@ export const ExtendScriptSnippets = {
    * Classic "remove tourists with median stack" without any generative AI.
    */
   imageStackMode: (files: string[], mode: string) => {
-    const filesJson = JSON.stringify(files.map((f) => jsString(f)));
     const modeId = jsString(mode);
     return `
     ${helperFunctions}
 
-    var files = [${filesJson}];
+    var files = [${files.map((file) => jsStringLiteral(file)).join(', ')}];
     if (files.length < 2) {
       throw new Error('stack_needs_two_files: image stack requires at least 2 images');
     }
     app.displayDialogs = DialogModes.NO;
 
     var base = null;
-    var opened = [];
     for (var i = 0; i < files.length; i++) {
       var f = new File(files[i]);
       if (!f.exists) {
-        throw new Error('stack_file_not_found: ' + files[i]);
+        if (base) base.close(SaveOptions.DONOTSAVECHANGES);
+        throw new Error('Image file not found: ' + files[i]);
       }
+      var openBefore = app.documents.length;
       var d = app.open(f);
-      opened.push(d);
+      // A file that was open already comes back as the document of the user.
+      if (app.documents.length === openBefore) d = d.duplicate('__mcp_stack__', true);
+      app.activeDocument = d;
+      d.flatten();
       if (!base) {
         base = d;
+        base.activeLayer.isBackgroundLayer = false;
       } else {
-        d.selection.selectAll();
-        d.activeLayer.copy();
-        base.paste();
+        d.activeLayer.duplicate(base, ElementPlacement.PLACEATBEGINNING);
         d.close(SaveOptions.DONOTSAVECHANGES);
       }
     }
     app.activeDocument = base;
-    base.activeLayer = base.layers[0];
 
     var selDesc = new ActionDescriptor();
     var selRef = new ActionReference();
@@ -4972,14 +5015,11 @@ export const ExtendScriptSnippets = {
     executeAction(sTID('selectAllLayers'), selDesc, DialogModes.NO);
     executeAction(sTID('newPlacedLayer'), undefined, DialogModes.NO);
 
-    var setDesc = new ActionDescriptor();
-    var setRef = new ActionReference();
-    setRef.putEnumerated(cTID('Lyr '), cTID('Ordn'), cTID('Trgt'));
-    setDesc.putReference(cTID('null'), setRef);
-    var smart = new ActionDescriptor();
-    smart.putEnumerated(sTID('stackMode'), sTID('stackMode'), sTID("${modeId}"));
-    setDesc.putObject(cTID('T   '), sTID('smartObject'), smart);
-    executeAction(cTID('setd'), setDesc, DialogModes.NO);
+    // The same command as in Adobe's Presets/Scripts/Statistics.jsx. It fails without a name.
+    var renderer = new ActionDescriptor();
+    renderer.putString(cTID('Nm  '), "${modeId}");
+    renderer.putClass(sTID('imageStackPlugin'), cTID("${modeId}"));
+    executeAction(sTID('applyImageStackPluginRenderer'), renderer, DialogModes.NO);
 
     return {
       stacked: true,
