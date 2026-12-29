@@ -1,26 +1,40 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import ts from 'typescript';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-const LOGGER = new URL('../src/utils/logger.ts', import.meta.url).href;
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
+let folder: string;
 
 function start(code: string) {
-  const script = `import { Logger } from ${JSON.stringify(LOGGER)}; const logger = new Logger('Test'); ${code}`;
-  return spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', script], {
-    cwd: ROOT,
+  const logger = pathToFileURL(join(folder, 'logger.mjs')).href;
+  const script = `import { Logger } from ${JSON.stringify(logger)}; const logger = new Logger('Test'); ${code}`;
+  return spawn(process.execPath, ['--input-type=module', '-e', script], {
     env: { ...process.env, LOG_LEVEL: '1' },
   });
 }
 
 describe('log output', () => {
+  // Compiled first: tsx starts a process that shares stderr and changes how writes to it wait.
+  beforeAll(() => {
+    folder = mkdtempSync(join(tmpdir(), 'psmcp-logger-'));
+    const source = readFileSync(fileURLToPath(new URL('../src/utils/logger.ts', import.meta.url)), 'utf8');
+    const { outputText } = ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+    });
+    writeFileSync(join(folder, 'logger.mjs'), outputText);
+  });
+  afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
   it('does not stop the server when the client never reads it', async () => {
     const child = start(
       `for (let i = 0; i < 3000; i++) logger.info('x'.repeat(1000)); process.stdout.write('done'); setTimeout(() => process.exit(0), 200);`
     );
     try {
-      const signal = AbortSignal.timeout(15_000);
+      const signal = AbortSignal.timeout(5_000);
       const [data] = await once(child.stdout, 'data', { signal });
       expect(String(data)).toBe('done');
     } finally {
