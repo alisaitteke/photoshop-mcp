@@ -131,8 +131,9 @@ the repository secret `NPM_TOKEN`.
    - If npm never shows the version, check npm account notifications for a blocked
      or held package before bumping the version again.
 
-Always tag the **release commit on `master`**, not a feature branch. Re-pushing an
-existing tag is safe — the workflow updates the GitHub Release for that tag.
+Always tag the **release commit on `master`**, not a feature branch. GitHub locks a
+release once it is published, so its tag cannot be moved. A re-run uses the workflow
+from the tag: if the workflow itself needs a fix, release the next patch version.
 
 To backfill releases for tags that predate this workflow, run once:
 
