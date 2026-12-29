@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -122,10 +122,11 @@ describe('PhotoshopConnection picks the COM target on Windows', () => {
   });
 
   it('matches an install opened through a junction', async () => {
-    const real = join(home, 'real.exe');
-    const link = join(home, 'link.exe');
+    mkdirSync(join(home, 'real'));
+    const real = join(home, 'real', 'Photoshop.exe');
+    const link = join(home, 'link', 'Photoshop.exe');
     writeFileSync(real, '');
-    symlinkSync(real, link);
+    symlinkSync(join(home, 'real'), join(home, 'link'), 'junction');
     mocks.detect.mockResolvedValue({ version: '27.0.0', path: link, isRunning: true });
     mocks.listRunning.mockResolvedValue([{ pid: process.pid, path: realpathSync(real) }]);
     mocks.readRegistrations.mockResolvedValue([

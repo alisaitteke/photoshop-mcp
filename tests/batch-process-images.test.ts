@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runWithDocumentId } from '../src/core/document-target.js';
 import { BATCH_SCRIPT_TIMEOUT_MS } from '../src/platform/script-timeout.js';
@@ -34,7 +34,7 @@ async function run(args: Record<string, unknown>) {
 }
 
 const statuses = (body: Record<string, any>) =>
-  Object.fromEntries(body.details.items.map((i: any) => [i.file.split('/').pop(), i.status]));
+  Object.fromEntries(body.details.items.map((i: any) => [basename(i.file), i.status]));
 const saved = (name: string) => JSON.parse(readFileSync(join(output, name), 'utf8'));
 
 describe('photoshop_batch_process_images', () => {
