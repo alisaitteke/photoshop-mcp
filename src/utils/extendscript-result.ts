@@ -232,10 +232,8 @@ class LiteralReader {
             this.fail();
             return '';
         }
-      } else if (char < ' ') {
-        this.fail();
-        return '';
       } else {
+        // toSource() writes line breaks and other control characters unescaped.
         value += char;
         this.pos++;
       }

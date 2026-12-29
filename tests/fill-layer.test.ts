@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createLayerTools } from '../src/tools/layer-tools.js';
 import { fakeActions } from './helpers/fake-actions.js';
 
-function setup(selection: 'none' | 'normal' | 'weak') {
+function setup(selection: 'none' | 'normal' | 'faint') {
   const ps = fakeActions({
-    selection: selection === 'normal',
-    layers: [{ name: 'photo', props: selection === 'none' ? {} : { selection: {} } }],
+    selection: selection === 'none' ? false : selection === 'normal' || 'faint',
   });
   const fill = async (args: Record<string, unknown> = {}) => {
     const tool = createLayerTools(ps.connection).find(
@@ -32,9 +31,9 @@ describe('photoshop_fill_layer', () => {
   });
 
   it('does not take a faint selection for no selection', async () => {
-    const { ps, fill } = setup('weak');
+    const { ps, fill } = setup('faint');
     await fill();
-    expect(ps.calls).not.toContain('fill all');
+    expect(ps.calls).toEqual(['fill user']);
   });
 
   it('refuses to fill the whole layer when a selection is required', async () => {

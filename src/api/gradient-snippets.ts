@@ -40,6 +40,11 @@ function __mcp_gradientDesc(name, stops) {
 }
 
 function __mcp_makeContentLayer(layerClass, contentClass, content) {
+  // A path that is selected in the Paths panel would become the vector mask of the layer.
+  var paths = app.activeDocument.pathItems;
+  for (var p = 0; p < paths.length; p++) {
+    try { paths[p].deselect(); } catch (ePath) {}
+  }
   var ref = new ActionReference();
   ref.putClass(sTID(layerClass));
   var using = new ActionDescriptor();

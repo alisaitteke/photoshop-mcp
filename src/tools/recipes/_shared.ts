@@ -148,7 +148,10 @@ function __mcp_json_stringify(value) {
       .replace(/"/g, '\\\\"')
       .replace(/\\n/g, '\\\\n')
       .replace(/\\r/g, '\\\\r')
-      .replace(/\\t/g, '\\\\t') + '"';
+      .replace(/\\t/g, '\\\\t')
+      .replace(/[\\x00-\\x1f\\u2028\\u2029]/g, function (c) {
+        return '\\\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4);
+      }) + '"';
   }
   if (value instanceof Array) {
     var items = [];
@@ -178,6 +181,8 @@ export function wrapInSuspendHistory(historyName: string, body: string): string 
       throw new Error('No active document');
     }
     var __mcp_recipe_doc = app.activeDocument;
+    var __mcp_recipe_start = null;
+    try { __mcp_recipe_start = __mcp_recipe_doc.activeHistoryState; } catch (eStart) {}
     var __mcp_recipe_result = null;
     var __mcp_recipe_fn = function() {
       ${body}
@@ -188,6 +193,10 @@ export function wrapInSuspendHistory(historyName: string, body: string): string 
     );
     if (!__mcp_recipe_result) {
       __mcp_recipe_result = { ok: false, code: 'recipe_no_result', message: 'Recipe produced no result' };
+    }
+    // A step that failed halfway would be applied twice when the call is repeated.
+    if (__mcp_recipe_result.ok === false && __mcp_recipe_start) {
+      try { __mcp_recipe_doc.activeHistoryState = __mcp_recipe_start; } catch (eRevert) {}
     }
     return __mcp_json_stringify(__mcp_recipe_result);
   `;

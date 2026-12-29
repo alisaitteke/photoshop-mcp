@@ -50,6 +50,12 @@ describe('parseExtendScriptPayload', () => {
     expect(parseExtendScriptPayload("({s:'hi'})")).toEqual({ s: 'hi' });
   });
 
+  it('keeps line breaks that toSource() leaves unescaped', () => {
+    expect(parseExtendScriptPayload('({s:"one\rtwo\nthree\x03four"})')).toEqual({
+      s: 'one\rtwo\nthree\x03four',
+    });
+  });
+
   it('tolerates whitespace between tokens', () => {
     expect(parseExtendScriptPayload('({ ok : true , n : 1 })')).toEqual({ ok: true, n: 1 });
   });

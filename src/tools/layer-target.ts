@@ -1,4 +1,4 @@
-import { MCP_SMART_OBJECT_HELPERS } from '../api/extendscript.js';
+import { MCP_SMART_OBJECT_HELPERS, SELECTION_EXISTS_HELPER } from '../api/extendscript.js';
 import { jsStringLiteral } from '../utils/js-string.js';
 import { CUTOUT_HELPERS } from './recipes/cutout-helpers.js';
 import { toolFailure } from './recipes/_shared.js';
@@ -19,9 +19,10 @@ export function layerNameArg(args: Record<string, unknown>): string {
  * or that drop the selection of the user.
  */
 export const WITHOUT_SELECTION_HELPER = `
+${SELECTION_EXISTS_HELPER}
 function __mcp_withoutSelection(doc, work) {
   var saved = null;
-  if (__mcp_hasSel(doc)) {
+  if (__mcp_selectionExists()) {
     saved = doc.channels.add();
     doc.selection.store(saved);
     __mcp_targetPixels(doc);
@@ -56,7 +57,7 @@ export function failExpression(
  * Recipe body that runs `work` with the target layer active, visible and unlocked, then
  * restores locks and visibility. `work` reads `doc` and `target.layer`, returns the tool
  * result, and assigns `target.layer` when it swaps the layer for another one. With
- * `target.keepLocks` the original stays in the document and gets its locks back.
+ * `target.keepOriginal` the original stays in the document and gets its own state back.
  */
 export function onTargetLayer(layerName: string, work: string): string {
   return `
@@ -71,6 +72,7 @@ export function onTargetLayer(layerName: string, work: string): string {
       ${failExpression('layer_not_found', `'Layer not found: ' + layerName`)}
     }
     var original = target.layer;
+    var wasHidden = !original.visible;
     // Activating a layer reveals it, so the hidden state is read first.
     var hidden = __mcp_reveal(original);
     doc.activeLayer = original;
@@ -83,11 +85,11 @@ export function onTargetLayer(layerName: string, work: string): string {
       })();
     } finally {
       for (var l = 0; l < locks.length; l++) {
-        if (locks[l].node === original && !target.keepLocks) locks[l].node = target.layer;
+        if (locks[l].node === original && !target.keepOriginal) locks[l].node = target.layer;
       }
       __mcp_relock(locks);
       for (var h = 0; h < hidden.length; h++) {
-        var node = hidden[h] === original ? target.layer : hidden[h];
+        var node = hidden[h] === original && !target.keepOriginal ? target.layer : hidden[h];
         try { node.visible = false; } catch (eHide) {}
       }
     }

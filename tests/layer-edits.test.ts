@@ -51,6 +51,29 @@ describe('photoshop_flip_layer', () => {
     expect(ps.channels).toEqual([]);
   });
 
+  it('sets a faint selection aside too', async () => {
+    let during: string | null = 'not run';
+    const { run } = setup({
+      selection: 'faint',
+      onAction: (event, _desc, fake) => {
+        if (event === 'flip') during = fake.selection;
+      },
+    });
+    await run('photoshop_flip_layer', { axis: 'vertical' });
+    expect(during).toBeNull();
+  });
+
+  it('works on a hidden Background layer', async () => {
+    const { run } = setup({ layers: [{ name: 'Background', background: true, visible: false }] });
+    expect(await run('photoshop_flip_layer', { axis: 'vertical' })).toMatchObject({ ok: true });
+  });
+
+  it('answers for a layer with control characters in its name', async () => {
+    const { run } = setup({ layers: [{ name: 'SUMMER\x03SALE\u2028' }] });
+    const body = await run('photoshop_flip_layer', { axis: 'vertical' });
+    expect(body.details.layer_name).toBe('SUMMER\x03SALE\u2028');
+  });
+
   it('unlocks a Background layer first', async () => {
     const { ps, run } = setup({ layers: [{ name: 'Background', background: true }] });
     const body = await run('photoshop_flip_layer', { axis: 'horizontal' });
@@ -116,6 +139,13 @@ describe('gradients', () => {
     expect(ps.actions).toEqual([]);
   });
 
+  it('does not let a selected path cut the new layer', async () => {
+    const { ps, run } = setup();
+    ps.addPath('logo', 'PathKind.NORMALPATH');
+    await run('photoshop_apply_gradient_map', {});
+    expect(ps.calls).toEqual(['deselect path logo']);
+  });
+
   it('adds an editable gradient layer instead of painting', async () => {
     const { ps, text } = setup();
     const from = { fromRed: 255, fromGreen: 0, fromBlue: 0, toRed: 0, toGreen: 0, toBlue: 255 };
@@ -168,6 +198,19 @@ describe('photoshop_add_reflection', () => {
     expect(ps.layers[1].opacity).toBe(40);
     expect(ps.active.name).toBe('bottle');
     expect(body.details).not.toHaveProperty('warnings');
+  });
+
+  it('measures the object without its drop shadow', async () => {
+    const { ps, run } = setup({ layers: [{ ...bottle, shadow: 40 }] });
+    await run('photoshop_add_reflection', {});
+    expect(ps.layers[1].box.slice(1)).toEqual([160, 200, 280]);
+  });
+
+  it('hides the reflection of a hidden object and says so', async () => {
+    const { ps, run } = setup({ layers: [{ name: 'photo' }, { ...bottle, visible: false }] });
+    const body = await run('photoshop_add_reflection', { layer_name: 'bottle' });
+    expect(ps.layers.map((layer) => layer.visible)).toEqual([true, false, false]);
+    expect(body.details.warnings[0]).toContain('hidden');
   });
 
   it('says when the canvas is too short', async () => {

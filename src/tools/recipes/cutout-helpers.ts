@@ -196,7 +196,8 @@ function __mcp_relock(locks) {
 function __mcp_reveal(layer) {
   var hidden = [];
   for (var node = layer; node && node.typename !== 'Document'; node = node.parent) {
-    if (node.visible) continue;
+    // Photoshop throws when a script sets this on a Background layer.
+    if (node.visible || node.isBackgroundLayer) continue;
     hidden.push(node);
     node.visible = true;
   }

@@ -27,7 +27,7 @@ export function createCameraRawTools(connection: PhotoshopConnection): ToolDefin
           'Do NOT use when: applying a ready-made look (photoshop_recipe_apply_color_grade, photoshop_apply_lut) or a whole folder (photoshop_batch_process_images with camera_raw).\n\n' +
           'Values are relative to the picture as it is now; anything left out stays 0. Usual corrections stay within 40 (exposure within 1).\n\n' +
           'Returns: JSON { ok, summary, details: { layer_name, applied, converted_to_smart_object, replaced, visible_change } }.\n' +
-          'Preconditions: active document in RGB or Grayscale, and a layer with pixels, text or a Smart Object. Side effects: turns the layer into a Smart Object and adds an editable smart filter, one history step. A second call adds another filter on top unless replace is true.',
+          'Preconditions: active document in RGB or Grayscale, and a layer with pixels, text or a Smart Object. Side effects: turns the layer into a Smart Object and adds an editable smart filter to all of it, also when a selection is active; one history step. A second call adds another filter on top unless replace is true.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -95,15 +95,19 @@ async function applyCameraRaw(
     }
 
     var converted = layer.kind !== LayerKind.SMARTOBJECT;
-    if (converted) {
-      executeAction(sTID('newPlacedLayer'), undefined, DialogModes.NO);
-      layer = target.layer = doc.activeLayer;
-    }
     var replaced = 0;
-    if (${args.replace === true}) replaced = __mcp_removeCameraRaw();
-    var before = __mcp_visibleHistogram();
-    ${cameraRawFilterScript(settings)}
-    var after = __mcp_visibleHistogram();
+    var before, after;
+    // A selection would become the mask of the smart filter.
+    __mcp_withoutSelection(doc, function () {
+      if (converted) {
+        executeAction(sTID('newPlacedLayer'), undefined, DialogModes.NO);
+        layer = target.layer = doc.activeLayer;
+      }
+      if (${args.replace === true}) replaced = __mcp_removeCameraRaw();
+      before = __mcp_visibleHistogram();
+      ${cameraRawFilterScript(settings)}
+      after = __mcp_visibleHistogram();
+    });
     return {
       ok: true,
       summary: 'Applied Camera Raw to "' + layer.name + '"',

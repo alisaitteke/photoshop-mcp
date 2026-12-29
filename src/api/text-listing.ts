@@ -44,7 +44,8 @@ export function textListingScript({ layerName, limit, offset }: TextListingOptio
       };
       var key = read(index, 'textKey').getObjectValue(id('textKey'));
       var text = key.getString(id('textKey'));
-      entry.text = text;
+      // Photoshop ends paragraphs with \\r and marks soft line breaks with \\x03.
+      entry.text = text.replace(/[\\r\\x03]/g, '\\n');
 
       // Free transform scales the glyphs without changing the font size.
       var scale = 1;

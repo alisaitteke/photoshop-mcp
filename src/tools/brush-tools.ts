@@ -1,4 +1,5 @@
 import {
+  HIDDEN_PARENT_WARNING,
   KEPT_WORK_PATH_WARNING,
   pathLiteral,
   SHAPE_HELPERS,
@@ -167,6 +168,9 @@ async function drawStrokes(
       options.putEnumerated(sTID('mode'), sTID('blendMode'), sTID('normal'));
       var off = ['useTipDynamics', 'useScatter', 'useTexture', 'useColorDynamics', 'usePaintDynamics', 'wetEdges', 'noise', 'usePressureOverridesSize', 'usePressureOverridesOpacity'];
       for (var o = 0; o < off.length; o++) options.putBoolean(sTID(off[o]), false);
+      var dual = new ActionDescriptor();
+      dual.putBoolean(sTID('useDualBrush'), false);
+      options.putObject(sTID('dualBrush'), sTID('dualBrush'), dual);
       setBrushOptions(options);
     }
     function strokeWorkPath(lines, closed) {
@@ -186,6 +190,7 @@ async function drawStrokes(
 
     var runs = [${runs.join(',\n')}];
     var warnings = [];
+    ${HIDDEN_PARENT_WARNING}
     if (__mcp_keepWorkPath(doc)) warnings.push(${jsStringLiteral(KEPT_WORK_PATH_WARNING)});
     var userTool = app.currentTool;
     var userColor = app.foregroundColor;

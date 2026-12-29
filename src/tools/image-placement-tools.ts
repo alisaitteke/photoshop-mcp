@@ -52,10 +52,10 @@ export function createImagePlacementTools(connection: PhotoshopConnection): Tool
       tool: {
         name: 'photoshop_open_image',
         description:
-          'Open an image file as a new Photoshop document.\n\n' +
+          'Open an image file as a new Photoshop document. Camera RAW (arw, cr2, cr3, dng, nef, raf and more), HEIC and HIF files open too, without a dialog.\n\n' +
           'Use when: user provides a file path to edit or no document is open yet.\n' +
           'Do NOT use when: adding to an existing composite — use photoshop_place_image.\n\n' +
-          'Returns: document id, name, width, height.\n' +
+          'Returns: document id, name, width, height; for RAW files also raw, bits_per_channel and ready.\n' +
           'Preconditions: file must exist on disk. Side effects: opens document as active.',
         inputSchema: {
           type: 'object',
@@ -128,12 +128,17 @@ async function openImage(
 
     const script = ExtendScriptSnippets.openImage(filePath);
     const result = await api.executeScript(script, heavyScriptTimeoutMs());
+    const details = parseSnippetResult(result);
+    const busy =
+      details?.ready === false
+        ? '\nCamera Raw is still rendering the file. Call photoshop_ping until it succeeds before the first edit.'
+        : '';
 
     return {
       content: [
         {
           type: 'text' as const,
-          text: `Image opened as new document: ${filePath}\nResult: ${JSON.stringify(result)}`,
+          text: `Image opened as new document: ${filePath}${busy}\nResult: ${JSON.stringify(details ?? result)}`,
         },
       ],
     };

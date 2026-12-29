@@ -14,6 +14,7 @@ export interface FakeActionsLayer {
   /** left, top, right, bottom */
   bounds?: [number, number, number, number];
   textItem?: Record<string, unknown>;
+  shadow?: number;
   /** Extra Action Manager properties of the layer, as plain data. */
   props?: Record<string, Plain>;
 }
@@ -23,7 +24,10 @@ export interface FakeActionsOptions {
   /** Index into layers. */
   active?: number;
   mode?: string;
-  selection?: boolean;
+  /** 'faint' is under 50% everywhere, so Photoshop gives it no bounds. */
+  selection?: boolean | 'faint';
+  /** How many Displace runs work before one throws. */
+  failDisplaceAfter?: number;
   /** The mask of the active layer was clicked last. */
   maskTargeted?: boolean;
   /** Tracing the selection finds no outline. */
@@ -43,7 +47,10 @@ export function fakeActions(options: FakeActionsOptions = {}) {
   const actions: Array<{ event: string; desc: Plain }> = [];
   const calls: string[] = [];
   let nextId = 1;
+  let clock = 0;
   let selection: string | null = options.selection ? 'user' : null;
+  /** Displace runs before one fails. */
+  let displacesLeft = options.failDisplaceAfter ?? Infinity;
 
   class Layer {
     id = nextId++;
@@ -51,12 +58,25 @@ export function fakeActions(options: FakeActionsOptions = {}) {
     kind: string;
     typename: string;
     isBackgroundLayer: boolean;
-    visible: boolean;
+    private shown: boolean;
+    get visible(): boolean {
+      return this.shown;
+    }
+    set visible(value: boolean) {
+      if (this.isBackgroundLayer) throw new Error('The command "Show" is not currently available.');
+      this.shown = value;
+    }
+    /** What Photoshop does when a layer becomes the active one. */
+    reveal() {
+      this.shown = true;
+    }
     allLocked: boolean;
     pixelsLocked = false;
     positionLocked = false;
     transparentPixelsLocked = false;
     opacity = 100;
+    /** Pixels that a drop shadow adds below the layer. */
+    shadow: number;
     box: [number, number, number, number];
     parent: unknown = null;
     textItem?: Record<string, unknown>;
@@ -66,13 +86,18 @@ export function fakeActions(options: FakeActionsOptions = {}) {
       this.kind = spec.kind ?? 'LayerKind.NORMAL';
       this.typename = spec.typename ?? 'ArtLayer';
       this.isBackgroundLayer = spec.background ?? false;
-      this.visible = spec.visible ?? true;
+      this.shown = spec.visible ?? true;
       this.allLocked = spec.locked ?? false;
       this.box = spec.bounds ?? [0, 0, 400, 300];
+      this.shadow = spec.shadow ?? 0;
       this.textItem = spec.textItem;
       this.props = spec.props ?? {};
     }
     get bounds() {
+      const [left, top, right, bottom] = this.box;
+      return [left, top, right, bottom + this.shadow].map(px);
+    }
+    get boundsNoEffects() {
       return this.box.map(px);
     }
     rasterize() {
@@ -101,6 +126,7 @@ export function fakeActions(options: FakeActionsOptions = {}) {
     }
     applyDisplace(sx: number, sy: number, _type: string, _edges: string, file: { fsName: string }) {
       if (doc.activeChannels !== components) throw new Error('would displace the mask');
+      if (displacesLeft-- <= 0) throw new Error('the selected area is empty');
       calls.push(
         `displace ${Math.round(sx * 10) / 10},${Math.round(sy * 10) / 10} in ${selection} with ${file.fsName.split(/[\\/]/).pop()}`
       );
@@ -134,13 +160,34 @@ export function fakeActions(options: FakeActionsOptions = {}) {
         this.kind = 'PathKind.NORMALPATH';
       },
       select: () => calls.push(`select path ${item.label}`),
+      deselect: () => calls.push(`deselect path ${item.label}`),
       remove: () => pathItems.splice(pathItems.indexOf(item), 1),
     };
     pathItems.push(item);
     return item;
   };
 
+  /** Enough of a history to go back to: the layer stack, its state and the pixel edits. */
+  const snapshot = () => ({
+    layers: layers.map((layer) => ({ layer, shown: layer.visible, name: layer.name })),
+    active,
+    calls: calls.length,
+  });
+
   const doc: Record<string, any> = {
+    get activeHistoryState() {
+      return snapshot();
+    },
+    set activeHistoryState(state: ReturnType<typeof snapshot>) {
+      layers.splice(0, layers.length, ...state.layers.map(({ layer }) => layer));
+      for (const { layer, shown, name } of state.layers) {
+        layer.reveal();
+        if (!shown) layer.visible = false;
+        layer.name = name;
+      }
+      active = state.active;
+      calls.length = state.calls;
+    },
     id: 7,
     typename: 'Document',
     name: 'test.psd',
@@ -173,11 +220,11 @@ export function fakeActions(options: FakeActionsOptions = {}) {
     },
     set activeLayer(layer: Layer) {
       active = layer;
-      layer.visible = true;
+      layer.reveal();
     },
     selection: {
       get bounds() {
-        if (selection === null) throw new Error('No selection');
+        if (selection === null || options.selection === 'faint') throw new Error('No selection');
         return [10, 10, 60, 60].map(px);
       },
       select: (points: number[][]) => {
@@ -314,6 +361,9 @@ export function fakeActions(options: FakeActionsOptions = {}) {
     options.onAction?.(event, data, ps);
   };
   const executeActionGet = (ref: Reference) => {
+    if (ref.parts.includes('property.selection')) {
+      return new Descriptor(selection === null ? {} : { selection: {} });
+    }
     if (ref.parts.includes('application.targetEnum')) return new Descriptor({ currentToolOptions: { brush: 'user brush' } });
     if (options.docProps && ref.parts.some((part) => part.startsWith('document.'))) {
       return new Descriptor(options.docProps);
@@ -365,7 +415,12 @@ export function fakeActions(options: FakeActionsOptions = {}) {
       stringIDToTypeID: (id: string) => id,
       charIDToTypeID: (id: string) => id,
       typeIDToStringID: (id: string) => id,
-      $: { sleep: () => undefined },
+      $: { sleep: (ms: number) => (clock += ms) },
+      Date: class {
+        getTime() {
+          return clock;
+        }
+      },
       ...Object.fromEntries(
         [
           'AnchorPosition',

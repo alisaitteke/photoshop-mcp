@@ -55,8 +55,16 @@ describe('photoshop_draw_strokes', () => {
     });
     ps.app.currentTool = 'eraserTool';
     expect(await draw({ strokes: [line] })).toMatchObject({ ok: false });
+    expect(ps.layers.map((layer) => layer.name)).toEqual(['photo']);
     expect(ps.app).toMatchObject({ currentTool: 'eraserTool', foregroundColor: 'user colour' });
     expect(ps.pathItems).toEqual([]);
+  });
+
+  it('says when the drawing lands in a hidden group', async () => {
+    const { ps, draw } = setup();
+    ps.active.parent = { typename: 'LayerSet', name: 'sketches', visible: false, parent: ps.doc };
+    const body = await draw({ strokes: [line] });
+    expect(body.details.warnings).toEqual([expect.stringContaining('hidden group "sketches"')]);
   });
 
   it('draws neighbouring strokes of one brush as one path', async () => {

@@ -115,6 +115,37 @@ describe('photoshop_liquify', () => {
     ]);
   });
 
+  it('goes on with the copy when the same layer is edited again', async () => {
+    const { ps, liquify } = setup({ layers: [{ name: 'photo', kind: 'LayerKind.SMARTOBJECT' }] });
+    await liquify(push);
+    ps.doc.activeLayer = ps.layers[1];
+    ps.layers[1].visible = false;
+    expect(await liquify(push)).toMatchObject({ ok: true, details: { layer_name: 'photo (liquify)' } });
+    expect(ps.layers).toMatchObject([
+      { name: 'photo (liquify)', visible: true },
+      { name: 'photo', visible: false },
+    ]);
+    expect(ps.calls.filter((call) => call.startsWith('displace'))).toHaveLength(2);
+  });
+
+  it('leaves the document as it was when a step fails', async () => {
+    const { ps, liquify } = setup({
+      layers: [{ name: 'photo', kind: 'LayerKind.SMARTOBJECT' }],
+      failDisplaceAfter: 1,
+    });
+    const body = await liquify(push, push);
+    expect(body).toMatchObject({ ok: false });
+    expect(body.message).toContain('selected area is empty');
+    expect(ps.layers).toMatchObject([{ name: 'photo', visible: true }]);
+    expect(ps.calls).toEqual([]);
+  });
+
+  it('refuses adjustment layers', async () => {
+    const { ps, liquify } = setup({ layers: [{ name: 'Curves 1', kind: 'LayerKind.CURVES' }] });
+    expect(await liquify(push)).toMatchObject({ code: 'unsupported_layer_kind' });
+    expect(ps.layers).toHaveLength(1);
+  });
+
   it.each([
     [[], 'at least one'],
     [[{ type: 'smear', x: 1, y: 1, radius: 10 }], 'edits[0].type'],

@@ -36,6 +36,19 @@ describe('photoshop_camera_raw', () => {
     expect(Object.values(values).filter((value) => value !== 0)).toEqual([1.5]);
   });
 
+  it('adjusts the whole layer when a selection is active and keeps the selection', async () => {
+    let during: string | null = 'not run';
+    const { ps, run } = setup({
+      selection: true,
+      onAction: (event, _desc, fake) => {
+        if (event === FILTER) during = fake.selection;
+      },
+    });
+    await run({ exposure: 1 });
+    expect(during).toBeNull();
+    expect(ps.selection).toBe('user');
+  });
+
   it('does not wrap a Smart Object again', async () => {
     const { run, events } = setup({ layers: [{ name: 'photo', kind: 'LayerKind.SMARTOBJECT' }] });
     const body = await run({ dehaze: 20 });

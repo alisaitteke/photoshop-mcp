@@ -16,12 +16,19 @@ const PORTS = Array.from({ length: PORT_COUNT }, (_, i) => FIRST_PORT + i);
 const POLL_EVERY_MS = 400;
 /** Looks for new servers. The server calls the plugin gone after 3 seconds without a poll. */
 const SCAN_EVERY_MS = 2000;
+const ANSWER_WITHIN_MS = 1000;
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const baseUrl = (port) => `http://127.0.0.1:${port}`;
 
 let polling = false;
-let livePorts = new Set();
+const livePorts = new Set();
+/** Ports that have not answered yet. */
+const asked = new Set();
+/** Commands wait here: Photoshop runs a single modal command at a time. */
+const commands = [];
 let lastScanAt = 0;
+let scanning = false;
 
 async function postResult(port, payload) {
   await fetch(`${baseUrl(port)}/result`, {
@@ -112,26 +119,41 @@ async function handleCommand(port, cmd) {
   }
 }
 
-/** Resolves to whether a server answered, plus the command it had waiting. */
 async function pollPort(port) {
+  if (asked.has(port)) return;
+  asked.add(port);
+  let live = false;
   try {
     const res = await fetch(`${baseUrl(port)}/poll`);
-    if (res.status === 204) return { port, live: true };
-    if (!res.ok) return { port, live: false };
-    return { port, live: true, cmd: await res.json() };
+    live = res.ok || res.status === 204;
+    if (res.ok && res.status !== 204) {
+      const cmd = await res.json();
+      if (cmd?.id) commands.push({ port, cmd });
+    }
   } catch {
-    return { port, live: false };
+    // No MCP server on this port.
   }
+  asked.delete(port);
+  if (live) livePorts.add(port);
+  else livePorts.delete(port);
+}
+
+/** Runs beside the polling: a port that never answers must not hold up the others. */
+function scan() {
+  if (scanning || Date.now() - lastScanAt < SCAN_EVERY_MS) return;
+  scanning = true;
+  lastScanAt = Date.now();
+  const others = PORTS.filter((port) => !livePorts.has(port));
+  Promise.all(others.map((port) => Promise.race([pollPort(port), wait(ANSWER_WITHIN_MS)]))).then(() => {
+    scanning = false;
+  });
 }
 
 async function pollOnce() {
-  const scan = Date.now() - lastScanAt >= SCAN_EVERY_MS;
-  if (scan) lastScanAt = Date.now();
-  const answers = await Promise.all((scan ? PORTS : [...livePorts]).map(pollPort));
-  livePorts = new Set(answers.filter((answer) => answer.live).map((answer) => answer.port));
-  // One at a time: Photoshop runs a single modal command.
-  for (const { port, cmd } of answers) {
-    if (!cmd?.id) continue;
+  scan();
+  await Promise.race([Promise.all([...livePorts].map(pollPort)), wait(ANSWER_WITHIN_MS)]);
+  while (commands.length > 0) {
+    const { port, cmd } = commands.shift();
     try {
       await handleCommand(port, cmd);
     } catch {
@@ -145,7 +167,7 @@ async function pollLoop() {
   polling = true;
   while (polling) {
     await pollOnce();
-    await new Promise((r) => setTimeout(r, POLL_EVERY_MS));
+    await wait(POLL_EVERY_MS);
   }
 }
 

@@ -54,8 +54,8 @@ export function parseCameraRawSettings(value: unknown): CameraRawSettings | stri
 }
 
 /**
- * Runs the Camera Raw filter on the active layer without its window. Every key is sent:
- * Photoshop can reuse the values of the last run for keys that are missing.
+ * Runs the Camera Raw filter on the active layer without its window. Every key is sent, so
+ * the result does not depend on what Photoshop does with missing ones.
  */
 export function cameraRawFilterScript(settings: CameraRawSettings): string {
   const values = NAMES.map((name) => {

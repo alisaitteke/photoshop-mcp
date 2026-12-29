@@ -195,6 +195,13 @@ function __mcp_boundsPx(layer) {
 
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
+/** Expects `doc` and `warnings` in the enclosing script. */
+export const HIDDEN_PARENT_WARNING = `
+    for (var parent = doc.activeLayer.parent; parent && parent.typename === 'LayerSet'; parent = parent.parent) {
+      if (!parent.visible) warnings.push('The new layer is inside the hidden group "' + parent.name + '".');
+    }
+`;
+
 export const KEPT_WORK_PATH_WARNING = 'Your work path was saved as "Work Path (kept)".';
 
 export function pathLiteral(lines: PathPoint[][]): string {

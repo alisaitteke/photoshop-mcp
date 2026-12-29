@@ -91,7 +91,7 @@ export function createWarpTools(connection: PhotoshopConnection): ToolDefinition
           'Do NOT use when: the whole layer should bend — use photoshop_warp_layer.\n\n' +
           'Keep faces natural: radius about half of the feature, moves of 2 to 5% of the face width, strength 15 to 40. To slim a face, push both cheeks inwards.\n\n' +
           'Returns: JSON { ok, summary, details: { layer_name, edits, worked_on_copy } }.\n' +
-          'Preconditions: active document with 8 or 16 bits per channel; not a group. Side effects: changes the pixels of a pixel layer, and a linked mask moves with them, so cut-outs keep their edge. Text, shapes and Smart Objects are kept, hidden, and a pixel copy named "<layer> (liquify)" is changed instead. The active selection is ignored and kept. One history step.',
+          'Preconditions: active document with 8 or 16 bits per channel; not a group or adjustment layer. Side effects: changes the pixels of a pixel layer, and a linked mask moves with them, so cut-outs keep their edge. Text, shapes and Smart Objects are kept, hidden, and a pixel copy named "<layer> (liquify)" is changed instead; a later call on the same layer goes on with that copy. The active selection is ignored and kept. One history step.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -251,14 +251,20 @@ async function liquify(
     }
   }
 
-  const dir = await mkdtemp(join(tmpdir(), 'photoshop-mcp-liquify-'));
-  const runs = await Promise.all(
-    steps.map(async ({ box, map, scaleX, scaleY }, i) => {
+  let dir: string | undefined;
+  let runs: string[];
+  try {
+    dir = await mkdtemp(join(tmpdir(), 'photoshop-mcp-liquify-'));
+    runs = [];
+    for (const [i, { box, map, scaleX, scaleY }] of steps.entries()) {
       const file = join(dir, `${i}.psd`);
       await writeFile(file, map);
-      return `[new File(${fileLiteral(file)}), ${JSON.stringify(box)}, ${scaleX}, ${scaleY}]`;
-    })
-  );
+      runs.push(`[new File(${fileLiteral(file)}), ${JSON.stringify(box)}, ${scaleX}, ${scaleY}]`);
+    }
+  } catch (error) {
+    if (dir) await rm(dir, { recursive: true, force: true });
+    return atomicFailureFromError(error);
+  }
 
   const work = `
     var layer = target.layer;
@@ -268,15 +274,26 @@ async function liquify(
     if (doc.bitsPerChannel === BitsPerChannelType.THIRTYTWO) {
       ${failExpression('unsupported_color_mode', `'Liquify edits do not work in 32-bit documents.'`, 'photoshop_get_state')}
     }
-    var copied = layer.kind !== LayerKind.NORMAL;
+    var copyable = [LayerKind.SMARTOBJECT, LayerKind.TEXT, LayerKind.SOLIDFILL, LayerKind.GRADIENTFILL, LayerKind.PATTERNFILL];
+    var copied = false;
+    for (var k = 0; k < copyable.length; k++) if (layer.kind === copyable[k]) copied = true;
+    if (!copied && layer.kind !== LayerKind.NORMAL) {
+      ${failExpression('unsupported_layer_kind', `'"' + layer.name + '" (' + String(layer.kind) + ') has no pixels to move. Pick the photo layer.'`)}
+    }
     if (copied) {
-      var copy = layer.duplicate();
+      var copyName = layer.name + ' (liquify)';
+      // An earlier call left the original hidden below its copy: go on with that copy.
+      var copy = wasHidden ? __mcp_findLayer(doc, copyName) : null;
+      if (!copy || copy.kind !== LayerKind.NORMAL) {
+        copy = layer.duplicate();
+        doc.activeLayer = copy;
+        copy.rasterize(RasterizeType.ENTIRELAYER);
+        copy = doc.activeLayer;
+        copy.name = copyName;
+      }
       doc.activeLayer = copy;
-      copy.rasterize(RasterizeType.ENTIRELAYER);
-      copy = doc.activeLayer;
-      copy.name = layer.name + ' (liquify)';
       layer.visible = false;
-      target.keepLocks = true;
+      target.keepOriginal = true;
       layer = target.layer = copy;
     }
     var runs = [${runs.join(', ')}];

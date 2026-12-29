@@ -428,6 +428,20 @@ function __mcp_applyPixelEdit(edit) {
 }
 `;
 
+/** selection.bounds throws for a selection that is under 50% everywhere, so ask the document. */
+export const SELECTION_EXISTS_HELPER = `
+function __mcp_selectionExists() {
+  var ref = new ActionReference();
+  ref.putProperty(app.stringIDToTypeID('property'), app.stringIDToTypeID('selection'));
+  ref.putEnumerated(app.stringIDToTypeID('document'), app.stringIDToTypeID('ordinal'), app.stringIDToTypeID('targetEnum'));
+  try {
+    return executeActionGet(ref).hasKey(app.stringIDToTypeID('selection'));
+  } catch (eProperty) {
+    try { return app.activeDocument.selection.bounds != null; } catch (eBounds) { return false; }
+  }
+}
+`;
+
 /**
  * Shared guard for filter snippets that require a raster (non-background) layer.
  */
@@ -1606,6 +1620,7 @@ export const ExtendScriptSnippets = {
   fillLayer: (red: number, green: number, blue: number, requireSelection = false) => `
     ${helperFunctions}
     ${MCP_PIXEL_EDIT_HELPERS}
+    ${SELECTION_EXISTS_HELPER}
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
@@ -1619,17 +1634,7 @@ export const ExtendScriptSnippets = {
     if (layer.kind === LayerKind.TEXT) {
       throw new Error('Cannot fill a text layer. Rasterize it first.');
     }
-    // selection.bounds throws for a selection that is under 50% everywhere, so ask the document.
-    var hadSelection = false;
-    try {
-      var selectionRef = new ActionReference();
-      selectionRef.putProperty(sTID('property'), sTID('selection'));
-      selectionRef.putEnumerated(sTID('document'), sTID('ordinal'), sTID('targetEnum'));
-      hadSelection = executeActionGet(selectionRef).hasKey(sTID('selection'));
-    } catch (e) {
-      try { hadSelection = doc.selection.bounds != null; } catch (eBounds) {}
-    }
-
+    var hadSelection = __mcp_selectionExists();
     if (!hadSelection && ${requireSelection}) {
       throw new Error('selection_required: there is no selection, so this would have filled the whole layer. A selection smaller than a pixel counts as none.');
     }
@@ -1685,6 +1690,7 @@ export const ExtendScriptSnippets = {
     return `
     ${helperFunctions}
     ${MCP_PIXEL_EDIT_HELPERS}
+    ${SELECTION_EXISTS_HELPER}
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
@@ -1710,8 +1716,7 @@ export const ExtendScriptSnippets = {
     var toX = docW * (${axis.toH} / 100.0);
     var toY = docH * (${axis.toV} / 100.0);
 
-    var hadSelection = false;
-    try { hadSelection = doc.selection.bounds != null; } catch (eSel) { hadSelection = false; }
+    var hadSelection = __mcp_selectionExists();
     if (!hadSelection) doc.selection.selectAll();
 
     function __mcp_gradPoint(x, y) {

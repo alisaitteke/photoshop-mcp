@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `photoshop_place_image` takes `original_size` to place an overlay at 100% with its transparent margins, and reports the scale Photoshop applied.
 - `photoshop_fill_layer` says whether it filled the selection or the whole layer, fails without a selection when `require_selection` is set, and no longer fills the whole layer when the selection is faint.
+- A tool that fails halfway puts the document back as it was. Repeating the call could apply the first part twice.
+- Results that contain a line break are read correctly, so reading or styling a text layer with several lines no longer fails.
 - The UXP bridge plugin finds every MCP server on ports 38452 to 38461. It only reached the first one before.
 - Background removal applies `feather_px` when Photoshop's own Remove Background does the work. It was reported as applied but skipped.
 - `keep_shadow` creates a shadow layer. It had no effect before.

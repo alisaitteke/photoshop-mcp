@@ -1,10 +1,12 @@
 import {
+  HIDDEN_PARENT_WARNING,
   KEPT_WORK_PATH_WARNING,
   pathLiteral,
   rgbLiteral,
   SHAPE_HELPERS,
   type Rgb,
 } from '../api/shape-snippets.js';
+import { SELECTION_EXISTS_HELPER } from '../api/extendscript.js';
 import type { ToolDefinition, ToolResult } from '../core/tool-registry.js';
 import {
   arrowPoints,
@@ -202,6 +204,7 @@ async function createShape(connection: PhotoshopConnection, args: Args): Promise
   const name = layerNameArg(args);
   const body = `
     ${CUTOUT_HELPERS}
+    ${SELECTION_EXISTS_HELPER}
     ${SHAPE_HELPERS}
     app.displayDialogs = DialogModes.NO;
     var doc = app.activeDocument;
@@ -209,14 +212,12 @@ async function createShape(connection: PhotoshopConnection, args: Args): Promise
       ${failExpression('unsupported_color_mode', `'Shape layers need RGB, CMYK, Grayscale or Lab. This document is ' + String(doc.mode) + '.'`, 'photoshop_get_state')}
     }
     var warnings = ${JSON.stringify(source.warnings)};
-    for (var parent = doc.activeLayer.parent; parent && parent.typename === 'LayerSet'; parent = parent.parent) {
-      if (!parent.visible) warnings.push('The new layer is inside the hidden group "' + parent.name + '".');
-    }
+    ${HIDDEN_PARENT_WARNING}
     var fill = ${rgbLiteral(fill)};
     var stroke = ${strokeLiteral(stroke)};
     // Photoshop drops the selection when it creates a shape.
     var saved = null;
-    if (__mcp_hasSel(doc)) {
+    if (__mcp_selectionExists()) {
       saved = doc.channels.add();
       doc.selection.store(saved);
       __mcp_targetPixels(doc);

@@ -57,7 +57,12 @@ async function addReflection(
     if (layer.isBackgroundLayer) {
       ${failExpression('background_layer', `'The Background layer has no transparent area to show a reflection in. Remove the background first.'`, 'photoshop_recipe_remove_background')}
     }
-    function edge(node, side) { return node.bounds[side].as('px'); }
+    // Without effects: a drop shadow would push the reflection away from the object.
+    function edge(node, side) {
+      var bounds = null;
+      try { bounds = node.boundsNoEffects; } catch (eBounds) {}
+      return (bounds || node.bounds)[side].as('px');
+    }
     var bottom = edge(layer, 3);
     var height = bottom - edge(layer, 1);
     if (height <= 0) {
@@ -94,7 +99,13 @@ async function addReflection(
         bounds: { left: Math.round(edge(copy, 0)), top: Math.round(floor), right: Math.round(edge(copy, 2)), bottom: Math.round(end) }
       };
       var missing = Math.round(end - doc.height.as('px'));
-      if (missing > 0) details.warnings = ['The canvas ends ' + missing + ' px before the reflection has faded out.'];
+      var warnings = [];
+      if (missing > 0) warnings.push('The canvas ends ' + missing + ' px before the reflection has faded out.');
+      if (wasHidden) {
+        copy.visible = false;
+        warnings.push('The object is hidden, so its reflection is hidden too.');
+      }
+      if (warnings.length) details.warnings = warnings;
       return {
         ok: true,
         summary: 'Added a reflection below "' + layer.name + '"',

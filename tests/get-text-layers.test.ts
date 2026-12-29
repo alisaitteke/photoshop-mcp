@@ -102,6 +102,13 @@ describe('photoshop_get_text_layers', () => {
     expect(styles[0]).toMatchObject({ from: 0, to: 7, size_pt: 24 });
   });
 
+  it('gives line ends as line feeds and keeps the positions', async () => {
+    const { read } = setup(textLayer(1, 'lines', 'one\x03two\rthree'));
+    const [layer] = (await read()).details.layers;
+    expect(layer.text).toBe('one\ntwo\nthree');
+    expect(layer.styles[0].to).toBe(13);
+  });
+
   it('leaves out the colour of CMYK text', async () => {
     const textStyle = { ...parent, color: { _obj: 'CMYKColorClass', cyan: 1 } };
     const { read } = setup(

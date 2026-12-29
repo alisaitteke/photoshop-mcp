@@ -558,7 +558,7 @@ Push, enlarge or shrink round areas, for example to slim a face or narrow a wais
   - `bloat`, `pucker`: `strength` 1 to 100 (default 30)
 - `layer_name` (string, optional)
 
-A pixel layer is changed directly, and a linked layer mask moves with it, so a cut-out keeps its edge. Text, shapes and Smart Objects are kept and hidden, and a pixel copy named `<layer> (liquify)` is changed instead.
+A pixel layer is changed directly, and a linked layer mask moves with it, so a cut-out keeps its edge. Text, shapes and Smart Objects are kept and hidden, and a pixel copy named `<layer> (liquify)` is changed instead; a later call on the same layer goes on with that copy.
 
 ```javascript
 // Example: slimmer cheeks
@@ -1398,7 +1398,7 @@ Light, color and detail with the Camera Raw filter, without opening its window. 
 - `replace` (boolean): remove earlier Camera Raw filters from the layer first
 - `layer_name` (string)
 
-Needs an RGB or Grayscale document. A Camera Raw window that is already open blocks every script until it is closed.
+Needs an RGB or Grayscale document. The whole layer is adjusted, also when a selection is active. A Camera Raw window that is already open blocks every script until it is closed.
 
 ```javascript
 // Example: open the shadows of a hazy photo
