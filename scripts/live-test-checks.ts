@@ -266,7 +266,70 @@ export async function runImageChecks(test: LiveTest): Promise<void> {
     return `${statSync(path).size} bytes`;
   });
 
-  console.log('\n=== Phase 25: Previews ===');
+  console.log('\n=== Phase 25: One undo per tool ===');
+  await test.check('one undo takes back one tool call', async () => {
+    const box = { left: 100, top: 80, right: 300, bottom: 220 };
+    const layer = 'app.activeDocument.activeLayer.isBackgroundLayer = false;';
+    const edits: Array<[string, Record<string, unknown>?, string?]> = [
+      ['fill_layer', RED],
+      ['fill_gradient', { fromRed: 0, fromGreen: 0, fromBlue: 0, toRed: 255, toGreen: 255, toBlue: 255 }],
+      ['content_aware_fill', {}, 'select'],
+      ['adjust_hue_saturation', { hue: 60, saturation: 0, lightness: 0 }],
+      ['adjust_brightness_contrast', { brightness: 20, contrast: 0 }],
+      ['adjust_curves', { preset: 'auto_tone' }],
+      ['adjust_exposure', { exposure: 0.5 }],
+      ['apply_gradient_map'],
+      ['auto_levels'],
+      ['auto_contrast'],
+      ['desaturate'],
+      ['invert'],
+      ['apply_gaussian_blur', { radius: 3 }],
+      ['apply_sharpen', { amount: 80, radius: 1, threshold: 0 }],
+      ['apply_noise', { amount: 5 }],
+      ['apply_motion_blur', { angle: 0, radius: 5 }],
+      ['apply_high_pass', { radius: 5 }],
+      ['apply_smart_blur', { radius: 5, threshold: 20 }],
+      ['camera_raw', { exposure: 0.5 }],
+      ['reduce_noise', { strength: 5 }],
+      ['liquify', { edits: [{ type: 'push', x: 200, y: 150, radius: 60, dx: 20, dy: 0 }] }],
+      ['warp_layer', { style: 'arc', bend: 20 }],
+      ['flip_layer', { axis: 'horizontal' }],
+      ['move_layer', { deltaX: 20, deltaY: 10 }],
+      ['scale_layer', { scalePercent: 80 }],
+      ['rotate_layer', { degrees: 10 }],
+      ['add_reflection'],
+      ['duplicate_layer'],
+      ['rename_layer', { name: 'Renamed' }],
+      ['set_layer_opacity', { opacity: 50 }],
+      ['set_layer_blend_mode', { blendMode: 'MULTIPLY' }],
+      ['apply_layer_style', { style: 'drop_shadow' }],
+      ['convert_to_smart_object'],
+      ['create_layer_mask', {}, 'select'],
+      ['create_shape', { shape: 'ellipse', x: 50, y: 50, width: 80, height: 60, fill: RED }],
+      ['draw_strokes', { strokes: [{ points: [{ x: 20, y: 20 }, { x: 90, y: 90 }] }], color: RED }],
+      ['create_text_layer', { text: 'Undo', x: 40, y: 80, fontSize: 30 }],
+      ['place_image', { filePath: empty, x: 0, y: 0 }],
+      ['resize_image', { width: 200, height: 150 }],
+      ['crop_document', box],
+    ];
+    const wrong: string[] = [];
+    for (const [name, args = {}, prepare] of edits) {
+      await ok(test, 'photoshop_open_image', { filePath: spot });
+      const count = async (code: string): Promise<number> =>
+        (await script<{ steps: number }>(test, `${code} return { steps: app.activeDocument.historyStates.length };`)).steps;
+      const select = `app.activeDocument.selection.select([[160,110],[240,110],[240,190],[160,190]]);`;
+      const before = await count(layer + (prepare ? select : ''));
+      const reply = await test.call(`photoshop_${name}`, args);
+      const steps = (await count('')) - before;
+      if (reply.isError) wrong.push(`${name} failed: ${reply.text.slice(0, 80)}`);
+      else if (steps !== 1) wrong.push(`${name} ${steps}`);
+      await ok(test, 'photoshop_close_document', { save: false });
+    }
+    expect(wrong.length === 0, `undo steps per call: ${wrong.join(', ')}`);
+    return `${edits.length} tools`;
+  });
+
+  console.log('\n=== Phase 26: Previews ===');
   const preview = async (args: Record<string, unknown>) => {
     const { text, image } = await ok(test, 'photoshop_get_preview', args);
     if (!image) throw new Error('no picture in the answer');

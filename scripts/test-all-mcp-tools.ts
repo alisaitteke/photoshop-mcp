@@ -1,6 +1,7 @@
 /**
  * Runs every tool against the Photoshop on this computer, macOS or Windows.
  * Run: npm run test:mcp-all
+ * Only the checks that read pixels: npm run test:mcp-all -- --pictures
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -84,8 +85,8 @@ class ToolTestRunner {
       detail = error instanceof Error ? error.message : String(error);
     }
     const ms = Date.now() - started;
-    this.record(label, outcome, short(detail, 300), ms);
-    console.log(`  ${outcome === 'pass' ? 'OK  ' : 'FAIL'} ${label} (${ms}ms) — ${short(detail, 300)}`);
+    this.record(label, outcome, short(detail, 900), ms);
+    console.log(`  ${outcome === 'pass' ? 'OK  ' : 'FAIL'} ${label} (${ms}ms) — ${short(detail, 900)}`);
   }
 
   async run(
@@ -220,6 +221,26 @@ async function main(): Promise<void> {
     console.error('\nClose the documents in Photoshop first. This test closes everything without saving.');
     await transport.close();
     process.exit(2);
+  }
+
+  const closeAll = {
+    code: `while (app.documents.length > 0) { app.activeDocument.close(SaveOptions.DONOTSAVECHANGES); } return { closed: true };`,
+  };
+  const live: LiveTest = {
+    run: (name, args, opts) => t.run(name, args, opts),
+    call: (name, args) => t.call(name, args),
+    check: (label, test) => t.check(label, test),
+    assetsDir,
+    exportDir: EXPORT_DIR,
+  };
+
+  if (process.argv.includes('--pictures')) {
+    await runImageChecks(live);
+    await t.run('photoshop_execute_script', closeAll);
+    focus?.stop();
+    t.summary();
+    await transport.close();
+    process.exit(t.getResults().some((r) => r.outcome === 'fail') ? 1 : 0);
   }
 
   console.log('\n=== Phase 1: Document ===');
@@ -1010,18 +1031,8 @@ async function main(): Promise<void> {
   console.log('\n=== Phase 17: Cleanup ===');
   await t.run('photoshop_close_document', { save: false });
 
-  const closeAll = {
-    code: `while (app.documents.length > 0) { app.activeDocument.close(SaveOptions.DONOTSAVECHANGES); } return { closed: true };`,
-  };
   await t.run('photoshop_execute_script', closeAll);
 
-  const live: LiveTest = {
-    run: (name, args, opts) => t.run(name, args, opts),
-    call: (name, args) => t.call(name, args),
-    check: (label, test) => t.check(label, test),
-    assetsDir,
-    exportDir: EXPORT_DIR,
-  };
   await runNewerTools(live);
   await t.run('photoshop_execute_script', closeAll);
   await runImageChecks(live);
@@ -1039,7 +1050,7 @@ async function main(): Promise<void> {
     focus.stop();
   }
 
-  console.log('\n=== Phase 26: Prompt templates ===');
+  console.log('\n=== Phase 27: Prompt templates ===');
   const prompts = [
     ['ps.remove_background', { feather_px: '1', keep_shadow: 'false' }],
     ['ps.enhance_portrait', { intensity: 'medium', skin_smoothing: 'true' }],

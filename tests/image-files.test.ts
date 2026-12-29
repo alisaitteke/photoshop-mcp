@@ -23,7 +23,7 @@ function fakePhotoshop(docOptions: Partial<Doc> = {}) {
       this.values[key] = { type, ...value.values };
     }
   }
-  for (const kind of ['Boolean', 'Class', 'Integer', 'Path', 'Reference']) {
+  for (const kind of ['Boolean', 'Class', 'Integer', 'Path', 'Reference', 'String']) {
     (Descriptor.prototype as unknown as Record<string, unknown>)[`put${kind}`] = function (
       this: Descriptor,
       key: string,
@@ -127,7 +127,7 @@ describe('image stack', () => {
       'newPlacedLayer',
       'applyImageStackPluginRenderer',
     ]);
-    expect(actions[2].values).toEqual({ imageStackPlugin: 'medn' });
+    expect(actions[2].values).toEqual({ 'Nm  ': 'medn', imageStackPlugin: 'medn' });
   });
 
   it('works on a copy of a file that is already open', () => {

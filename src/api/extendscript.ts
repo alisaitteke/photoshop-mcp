@@ -5013,8 +5013,9 @@ export const ExtendScriptSnippets = {
     executeAction(sTID('selectAllLayers'), selDesc, DialogModes.NO);
     executeAction(sTID('newPlacedLayer'), undefined, DialogModes.NO);
 
-    // The same command as in Adobe's Presets/Scripts/Statistics.jsx.
+    // The same command as in Adobe's Presets/Scripts/Statistics.jsx. It fails without a name.
     var renderer = new ActionDescriptor();
+    renderer.putString(cTID('Nm  '), "${modeId}");
     renderer.putClass(sTID('imageStackPlugin'), cTID("${modeId}"));
     executeAction(sTID('applyImageStackPluginRenderer'), renderer, DialogModes.NO);
 
