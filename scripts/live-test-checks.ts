@@ -313,6 +313,8 @@ export async function runImageChecks(test: LiveTest): Promise<void> {
       ['crop_document', box],
     ];
     const wrong: string[] = [];
+    // With another document open Photoshop does not go to the Home screen after each close.
+    await ok(test, 'photoshop_open_image', { filePath: empty });
     for (const [name, args = {}, prepare] of edits) {
       await ok(test, 'photoshop_open_image', { filePath: spot });
       const count = async (code: string): Promise<number> =>

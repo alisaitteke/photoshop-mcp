@@ -432,6 +432,8 @@ function __mcp_historyStateId() {
 }
 
 function __mcp_runRecorded(edit) {
+  // Inside one undo step Photoshop records nothing until the step ends.
+  if (typeof __undoWork !== 'undefined') return edit();
   var before = __mcp_historyStateId();
   edit();
   if (before !== null && __mcp_historyStateId() === before) {
@@ -1411,7 +1413,7 @@ export const ExtendScriptSnippets = {
    * Photoshop scales a placed file to its print size and to fit the canvas, and the
    * layer bounds leave out transparent margins. originalSize undoes both.
    */
-  placeImage: (filePath: string, x = 0, y = 0, originalSize = false) => `
+  placeImage: (filePath: string, x = 0, y = 0, originalSize = false) => asOneUndoStep('Place Image', `
     ${helperFunctions}
     ${getContextInfo}
     
@@ -1504,7 +1506,7 @@ export const ExtendScriptSnippets = {
       // Place succeeded; layer metadata is best-effort
     }
     return result;
-  `,
+  `),
 
   /**
    * Open an image file as a new document
@@ -1649,7 +1651,7 @@ export const ExtendScriptSnippets = {
    * selection, otherwise select the whole canvas, fill, then deselect.
    * Background / fully-locked layers cannot be filled, so fail clearly.
    */
-  fillLayer: (red: number, green: number, blue: number, requireSelection = false) => `
+  fillLayer: (red: number, green: number, blue: number, requireSelection = false) => asOneUndoStep('Fill Layer', `
     ${helperFunctions}
     ${MCP_PIXEL_EDIT_HELPERS}
     ${SELECTION_EXISTS_HELPER}
@@ -1698,7 +1700,7 @@ export const ExtendScriptSnippets = {
       layerName: layer.name,
       color: { red: ${red}, green: ${green}, blue: ${blue} }
     };
-  `,
+  `),
 
   /**
    * Two-color linear gradient on the active layer's pixels (not the mask).
@@ -1719,7 +1721,7 @@ export const ExtendScriptSnippets = {
       top_to_bottom: { fromH: 50, fromV: 0, toH: 50, toV: 100 },
       bottom_to_top: { fromH: 50, fromV: 100, toH: 50, toV: 0 },
     }[direction];
-    return `
+    return asOneUndoStep('Fill Gradient', `
     ${helperFunctions}
     ${MCP_PIXEL_EDIT_HELPERS}
     ${SELECTION_EXISTS_HELPER}
@@ -1820,7 +1822,7 @@ export const ExtendScriptSnippets = {
       from: { red: ${fromRed}, green: ${fromGreen}, blue: ${fromBlue} },
       to: { red: ${toRed}, green: ${toGreen}, blue: ${toBlue} }
     };
-  `;
+  `);
   },
 
   /**
@@ -2477,7 +2479,7 @@ export const ExtendScriptSnippets = {
    * throw here. The correct path is the "HStr" Action Descriptor which
    * matches the Image > Adjustments > Hue/Saturation menu command.
    */
-  adjustHueSaturation: (hue: number, saturation: number, lightness: number) => `
+  adjustHueSaturation: (hue: number, saturation: number, lightness: number) => asOneUndoStep('Hue/Saturation', `
     ${helperFunctions}
     ${MCP_PIXEL_EDIT_HELPERS}
 
@@ -2539,7 +2541,7 @@ export const ExtendScriptSnippets = {
       saturation: ${saturation},
       lightness: ${lightness}
     };
-  `,
+  `),
 
   /**
    * Auto levels adjustment
@@ -2616,7 +2618,7 @@ export const ExtendScriptSnippets = {
   /**
    * Desaturate (convert to grayscale without changing color mode)
    */
-  desaturate: () => `
+  desaturate: () => asOneUndoStep('Desaturate', `
     ${helperFunctions}
     ${MCP_PIXEL_EDIT_HELPERS}
 
@@ -2665,7 +2667,7 @@ export const ExtendScriptSnippets = {
       visible_change: visibleChange,
       adjustment: 'Desaturate'
     };
-  `,
+  `),
 
   /**
    * Invert colors
@@ -3226,7 +3228,7 @@ export const ExtendScriptSnippets = {
   /**
    * Content-aware fill on the current pixel selection.
    */
-  contentAwareFill: () => `
+  contentAwareFill: () => asOneUndoStep('Content-Aware Fill', `
     ${helperFunctions}
     ${MCP_PIXEL_EDIT_HELPERS}
 
@@ -3262,7 +3264,7 @@ export const ExtendScriptSnippets = {
       visible_change: visibleChange,
       filled: true
     };
-  `,
+  `),
 
   /**
    * Create layer mask from selection
