@@ -5,6 +5,12 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.2] - 2026-12-29
+
+[v1.8.1...v1.8.2](https://github.com/alisaitteke/photoshop-mcp/compare/v1.8.1...v1.8.2)
+
+The tools are the same as in 1.8.1. This version switches npm publishing to a trusted publisher.
+
 ## [1.8.1] - 2026-12-29
 
 [v1.8.0...v1.8.1](https://github.com/alisaitteke/photoshop-mcp/compare/v1.8.0...v1.8.1)
