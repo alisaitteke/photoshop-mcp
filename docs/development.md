@@ -38,7 +38,7 @@ npm run format
 npm run build:server
 npm run spike:issue-2     # issue #2 targeted regression (10 checks)
 npm run test:mcp-local    # prompt-layer smoke
-npm run test:mcp-all      # full sequential tool sweep
+npm run test:mcp-all      # every tool in the running Photoshop, macOS or Windows; close your documents first
 npm run spike:photoshop-actions  # generative AI action probes → scripts/output/generative-probe-report.json
 npm run verify:photoshop-prompts
 npm run verify:pack       # packed tarball ESM imports resolve (issue #38)

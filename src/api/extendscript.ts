@@ -4984,25 +4984,27 @@ export const ExtendScriptSnippets = {
     app.displayDialogs = DialogModes.NO;
 
     var base = null;
-    var opened = [];
     for (var i = 0; i < files.length; i++) {
       var f = new File(files[i]);
       if (!f.exists) {
-        throw new Error('stack_file_not_found: ' + files[i]);
+        if (base) base.close(SaveOptions.DONOTSAVECHANGES);
+        throw new Error('Image file not found: ' + files[i]);
       }
+      var openBefore = app.documents.length;
       var d = app.open(f);
-      opened.push(d);
+      // A file that was open already comes back as the document of the user.
+      if (app.documents.length === openBefore) d = d.duplicate('__mcp_stack__', true);
+      app.activeDocument = d;
+      d.flatten();
       if (!base) {
         base = d;
+        base.activeLayer.isBackgroundLayer = false;
       } else {
-        d.selection.selectAll();
-        d.activeLayer.copy();
-        base.paste();
+        d.activeLayer.duplicate(base, ElementPlacement.PLACEATBEGINNING);
         d.close(SaveOptions.DONOTSAVECHANGES);
       }
     }
     app.activeDocument = base;
-    base.activeLayer = base.layers[0];
 
     var selDesc = new ActionDescriptor();
     var selRef = new ActionReference();
@@ -5011,14 +5013,10 @@ export const ExtendScriptSnippets = {
     executeAction(sTID('selectAllLayers'), selDesc, DialogModes.NO);
     executeAction(sTID('newPlacedLayer'), undefined, DialogModes.NO);
 
-    var setDesc = new ActionDescriptor();
-    var setRef = new ActionReference();
-    setRef.putEnumerated(cTID('Lyr '), cTID('Ordn'), cTID('Trgt'));
-    setDesc.putReference(cTID('null'), setRef);
-    var smart = new ActionDescriptor();
-    smart.putEnumerated(sTID('stackMode'), sTID('stackMode'), sTID("${modeId}"));
-    setDesc.putObject(cTID('T   '), sTID('smartObject'), smart);
-    executeAction(cTID('setd'), setDesc, DialogModes.NO);
+    // The same command as in Adobe's Presets/Scripts/Statistics.jsx.
+    var renderer = new ActionDescriptor();
+    renderer.putClass(sTID('imageStackPlugin'), cTID("${modeId}"));
+    executeAction(sTID('applyImageStackPluginRenderer'), renderer, DialogModes.NO);
 
     return {
       stacked: true,

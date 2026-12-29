@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ANIMATED_WEBP, TRANSPARENT_WEBP, jpegSize, writePng } from './live-test-files.js';
 
@@ -58,6 +58,12 @@ async function colorAt(test: LiveTest, x: number, y: number): Promise<number[]> 
 }
 
 const isRed = ([red, green, blue]: number[]): boolean => red > 180 && green < 90 && blue < 90;
+
+function writeCopy(path: string, name: string): string {
+  const copy = path.replace(/\.png$/, `-${name}.png`);
+  copyFileSync(path, copy);
+  return copy;
+}
 
 /** Tools added after the first version of this test. */
 export async function runNewerTools(test: LiveTest): Promise<void> {
@@ -123,10 +129,6 @@ export async function runNewerTools(test: LiveTest): Promise<void> {
     format: 'jpg',
   });
   await test.run('photoshop_recipe_batch_watermark', { assets_dir: assetsDir, text: 'MCP' });
-  await test.run('photoshop_image_stack', {
-    files: [join(assetsDir, 'asset-a.png'), join(assetsDir, 'asset-b.png')],
-    mode: 'mean',
-  });
 
   console.log('\n=== Phase 22: Script jobs and settings ===');
   await test.check('photoshop_get_script_job', async () => {
@@ -205,6 +207,29 @@ export async function runImageChecks(test: LiveTest): Promise<void> {
       });
     }
   }
+
+  const empty = join(test.assetsDir, '..', 'photoshop-mcp-test-empty.png');
+  writePng(empty, 400, 300, (x, y) => [60 + (x >> 3), 140, 90 + (y >> 3)]);
+  await test.check('photoshop_image_stack', async () => {
+    await ok(test, 'photoshop_open_image', { filePath: empty });
+    const own = await activeDocument(test);
+    const seen: string[] = [];
+    for (const [mode, isExpected] of [
+      ['median', (color: number[]) => !isRed(color)],
+      ['maximum', (color: number[]) => color[0] > 200],
+      ['mean', (color: number[]) => color[0] > 120 && color[0] < 170],
+    ] as const) {
+      const files = mode === 'mean' ? [spot, empty] : [spot, empty, writeCopy(empty, mode)];
+      await ok(test, 'photoshop_image_stack', { files, mode });
+      const color = await colorAt(test, 200, 150);
+      expect(isExpected(color), `${mode} gives ${color.join(',')}`);
+      seen.push(`${mode} ${color.join(',')}`);
+      await ok(test, 'photoshop_close_document', { save: false });
+    }
+    await ok(test, 'photoshop_set_active_document', { document_id: own.id });
+    await ok(test, 'photoshop_close_document', { save: false });
+    return seen.join(' · ');
+  });
 
   console.log('\n=== Phase 24: WebP files ===');
   const webp = join(test.exportDir, 'webp');

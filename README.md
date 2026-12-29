@@ -69,11 +69,12 @@ Long scripts can run in the background while you check their progress.
 
 - ✂️ **Remove backgrounds** — subject isolated with a clean, editable mask
 - 👤 **Retouch portraits** — skin smoothing, tone fixes, dodge & burn setup
-- 🌐 **Export for web & social** — sRGB, sharpened, correctly sized for Instagram, X, and more
+- 🌐 **Export for web & social** — sRGB, sharpened, correctly sized for Instagram, X, and more; PNG, JPEG, WebP or AVIF
 - 🎞️ **Make carousels** — split one wide design into seamless, numbered slides
 - 💧 **Watermark in bulk** — a whole folder of photos in one go, originals untouched
 - 🗂️ **Work in batches** — cut out, resize and export a folder of images, save layers as PNGs, rename many layers at once
 - ☀️ **Correct photos** — light, white balance, haze and noise, camera RAW folders included
+- 🧱 **Stack photos** — combine shots of one scene to remove passers-by or reduce noise
 - 🔷 **Draw and shape** — editable buttons, arrows and lines, brush strokes, liquify-style reshaping
 - 🎨 **Color grade & more** — film looks, sky replacement, generative fill (Adobe account required)
 - ⏪ **Stay safe** — every multi-step "recipe" is a single undo step in Photoshop
@@ -168,6 +169,13 @@ Or add this to your MCP client's config (Cursor, Claude Desktop, …):
   }
 }
 ```
+
+### On Windows
+
+The AI works in Photoshop in the background while you use another window. Photoshop's
+own messages with a single button are closed for you, and the AI tells you what they
+said. Anything that needs a decision, such as a save prompt, waits for you. The Home
+screen goes away when you ask for it: "hide the Photoshop Home screen".
 
 ## How it works
 

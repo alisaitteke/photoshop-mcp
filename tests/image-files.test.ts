@@ -23,7 +23,7 @@ function fakePhotoshop(docOptions: Partial<Doc> = {}) {
       this.values[key] = { type, ...value.values };
     }
   }
-  for (const kind of ['Boolean', 'Integer', 'Reference', 'Path']) {
+  for (const kind of ['Boolean', 'Class', 'Integer', 'Path', 'Reference']) {
     (Descriptor.prototype as unknown as Record<string, unknown>)[`put${kind}`] = function (
       this: Descriptor,
       key: string,
@@ -52,18 +52,19 @@ function fakePhotoshop(docOptions: Partial<Doc> = {}) {
       mode: 'RGB',
       bitsPerChannel: '8',
       layers: [{ name: 'Layer 1' }],
-      activeLayer: { name: 'Layer 1', copy() {} },
-      selection: { selectAll() {} },
-      paste() {},
+      activeLayer: { name: 'Layer 1', duplicate() {} },
+      flatten() {
+        if (/^photo$/.test(name)) throw new Error('changed the document of the user');
+      },
       changeMode(mode: string) {
         doc.mode = mode;
       },
       duplicate() {
-        const copy = makeDoc(`${name} copy`, { mode: doc.mode, bitsPerChannel: doc.bitsPerChannel });
+        const copy = makeDoc(`${doc.name} copy`, { mode: doc.mode, bitsPerChannel: doc.bitsPerChannel });
         app.activeDocument = copy;
         return copy;
       },
-      close: () => closed.push(name),
+      close: () => closed.push(doc.name),
       ...options,
     };
     return doc;
@@ -73,7 +74,12 @@ function fakePhotoshop(docOptions: Partial<Doc> = {}) {
   app.activeDocument = document;
   app.open = (file: { path: string }) => {
     opened.push(file.path);
-    return makeDoc(file.path);
+    const documents = app.documents as Doc[];
+    const existing = documents.find(({ name }) => name === file.path);
+    if (existing) return existing;
+    const opening = makeDoc(file.path);
+    documents.push(opening);
+    return opening;
   };
 
   const sandbox = {
@@ -90,6 +96,7 @@ function fakePhotoshop(docOptions: Partial<Doc> = {}) {
     },
     DialogModes: { NO: 'NO' },
     SaveOptions: { DONOTSAVECHANGES: 'NO' },
+    ElementPlacement: { PLACEATBEGINNING: 'TOP' },
     DocumentMode: { RGB: 'RGB' },
     ChangeMode: { RGB: 'RGB' },
     BitsPerChannelType: { EIGHT: '8' },
@@ -105,14 +112,28 @@ function fakePhotoshop(docOptions: Partial<Doc> = {}) {
 }
 
 describe('image stack', () => {
+  const files = ['C:\\Photos\\one.png', 'C:\\Photos\\it\'s "two".png', '/photos/three.png'];
+
   it('opens every file, also from paths with backslashes and quotes', () => {
-    const files = ['C:\\Photos\\one.png', 'C:\\Photos\\it\'s "two".png', '/photos/three.png'];
-    const { run, opened } = fakePhotoshop();
-    expect(run(ExtendScriptSnippets.imageStackMode(files, 'medianStackMode'))).toMatchObject({
+    const { run, opened, closed, actions } = fakePhotoshop();
+    expect(run(ExtendScriptSnippets.imageStackMode(files, 'medn'))).toMatchObject({
       stacked: true,
       file_count: 3,
     });
     expect(opened).toEqual(files);
+    expect(closed).toEqual(files.slice(1));
+    expect(actions.map(({ event }) => event)).toEqual([
+      'selectAllLayers',
+      'newPlacedLayer',
+      'applyImageStackPluginRenderer',
+    ]);
+    expect(actions[2].values).toEqual({ imageStackPlugin: 'medn' });
+  });
+
+  it('works on a copy of a file that is already open', () => {
+    const { run, closed } = fakePhotoshop({ name: files[1] });
+    run(ExtendScriptSnippets.imageStackMode(files, 'medn'));
+    expect(closed).toEqual([`${files[1]} copy`, files[2]]);
   });
 });
 
