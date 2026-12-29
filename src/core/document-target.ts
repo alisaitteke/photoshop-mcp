@@ -26,6 +26,9 @@ export const DOCUMENT_ID_GUARD_EXCLUDES = new Set([
   'photoshop_open_image',
 ]);
 
+/** Its `document_id` is the document to stay on, so returning to the previous one would undo the call. */
+const SWITCHES_DOCUMENT = 'photoshop_set_active_document';
+
 export const DOCUMENT_ID_PROPERTY = {
   type: ['number', 'null'],
   description:
@@ -63,9 +66,8 @@ export function parseDocumentIdArg(args: Record<string, unknown> | undefined): n
 
 export function wrapDocumentIdHandler(toolName: string, handler: ToolHandler): ToolHandler {
   return async (args) => {
-    const documentId = DOCUMENT_ID_GUARD_EXCLUDES.has(toolName)
-      ? undefined
-      : parseDocumentIdArg(args);
+    const targetsNothing = DOCUMENT_ID_GUARD_EXCLUDES.has(toolName) || toolName === SWITCHES_DOCUMENT;
+    const documentId = targetsNothing ? undefined : parseDocumentIdArg(args);
     return runWithDocumentId(documentId, () => handler(args));
   };
 }
