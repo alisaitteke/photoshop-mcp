@@ -77,7 +77,8 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: '20'
+          # Trusted publishing needs npm 11.5.1 or later, which Node 20 and 22 don't ship.
+          node-version: '24'
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
 
@@ -119,26 +120,23 @@ jobs:
             exit 1
           fi
 
+      # Signs in through the trusted publisher set up on npmjs.com, not a token.
+      # A re-run passes when this version was already uploaded.
       - name: Publish to npm
-        id: npm_publish
-        continue-on-error: true
-        run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -o pipefail
+          LOG="$RUNNER_TEMP/npm-publish.log"
+          if ! npm publish --provenance --access public 2>&1 | tee "$LOG"; then
+            grep -qiE "cannot publish over|EPUBLISHCONFLICT" "$LOG" || {
+              echo "::error::npm rejected the package. Check the trusted publisher settings, see CONTRIBUTING.md § Releasing."
+              exit 1
+            }
+          fi
 
       - name: Wait for npm version (publish-time scan)
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
           bash scripts/wait-for-npm-version.sh "@alisaitteke/photoshop-mcp" "${TAG_VERSION}"
-
-      - name: Verify npm publish (allow already-published version)
-        run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          if [[ "${{ steps.npm_publish.outcome }}" == "success" ]]; then
-            echo "Published @alisaitteke/photoshop-mcp@${TAG_VERSION} to npm."
-          else
-            echo "npm publish step failed, but ${TAG_VERSION} is available on npm (re-run or scan window)."
-          fi
 
       - name: Refresh release notes (npm published)
         env:
