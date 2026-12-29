@@ -30,7 +30,7 @@ function setup(answer: (sent: number, started: () => void) => Promise<HostReply>
   const windows = {
     request: async (command: string, args: string[]) => {
       if (command === 'windows') return ok(state.window);
-      state.clicks.push(args);
+      state.clicks.push(command === 'close' ? ['close', ...args] : args);
       if (state.closes) state.window = '';
       return ok('True');
     },
@@ -72,7 +72,7 @@ describe('WindowsBridge', () => {
     expect(state.clicks).toEqual([['1', '10']]);
     expect(withClosedMessages({ content: [{ type: 'text', text: 'Layer created' }] }).content).toEqual([
       { type: 'text', text: 'Layer created' },
-      { type: 'text', text: 'Photoshop showed a message that was closed to go on: "GPU was turned off."' },
+      { type: 'text', text: 'Closed in Photoshop to go on, tell the user: "GPU was turned off."' },
     ]);
     expect(withClosedMessages({ content: [] }).content).toEqual([]);
   });
@@ -139,6 +139,47 @@ describe('WindowsBridge', () => {
     const result = run();
     await vi.advanceTimersByTimeAsync(6_000);
     await expect(result).rejects.toThrow('photoshop_busy: "Photoshop"');
+  });
+
+  describe('with an Adobe account window', () => {
+    const account = (title: string) =>
+      [
+        row('W', 1, 'EmbeddedWB', 0, 1, 'Photoshop'),
+        row('P', 'adobe_licensing_wf'),
+        row('C', 2, 'CefBrowserWindow', 0, 1, ''),
+        row('W', 9, 'Photoshop', 0, 0, title),
+      ].join('\n');
+
+    it('closes it while Photoshop starts and goes on', async () => {
+      const { state, run } = setup(async (_sent, started) => {
+        while (state.window) await new Promise((resolve) => setTimeout(resolve, 100));
+        started();
+        return ok('done');
+      });
+      state.window = account('Adobe Photoshop 2027');
+      const result = run();
+      await vi.advanceTimersByTimeAsync(6_000);
+      await expect(result).resolves.toBe('done');
+      expect(state.clicks).toEqual([['close', '1']]);
+      expect(takeClosedMessages()).toEqual(['Adobe account window (sign-in, billing or licence)']);
+    });
+
+    it('leaves it alone while a document is open', async () => {
+      const { state, run } = setup(async () => busy);
+      state.window = account('poster.psd @ 66,7% (Layer 1, RGB/8) *');
+      await expect(run()).rejects.toThrow('photoshop_busy: "Adobe account window');
+      expect(state.clicks).toEqual([]);
+    });
+
+    it('closes it once per call', async () => {
+      const { state, run } = setup(async () => busy);
+      state.window = account('Adobe Photoshop 2027');
+      state.closes = false;
+      const result = run();
+      await vi.runAllTimersAsync();
+      await expect(result).rejects.toThrow('photoshop_busy: "Adobe account window');
+      expect(state.clicks).toHaveLength(1);
+    });
   });
 
   it('lets a long script with a progress window finish', async () => {

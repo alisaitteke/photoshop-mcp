@@ -40,7 +40,7 @@ export class WindowsHost {
   private idleTimer: NodeJS.Timeout | undefined;
 
   async request(
-    command: 'run' | 'windows' | 'click',
+    command: 'run' | 'windows' | 'click' | 'close',
     args: string[],
     onStarted?: () => void
   ): Promise<HostReply> {

@@ -10,7 +10,7 @@ export const WINDOWS_HOST_ARGS = [
 ];
 
 /**
- * Lists and clicks windows of the Photoshop process. Texts are read with
+ * Lists and closes windows of the Photoshop process. Texts are read with
  * SendMessageTimeout, since GetWindowText does not read controls of another process.
  */
 const WINDOW_CLASS = `
@@ -74,6 +74,10 @@ public static class PsmcpWindows {
       return true;
     }, IntPtr.Zero);
     return string.Join("\\n", lines.ToArray());
+  }
+
+  public static bool Close(IntPtr window) {
+    return IsWindowVisible(window) && PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero);
   }
 
   public static bool Click(IntPtr dialog, IntPtr button) {
@@ -163,6 +167,10 @@ while ($null -ne ($line = $stdin.ReadLine())) {
     elseif ($parts[1] -eq 'windows') {
       LoadWindows
       Reply $id 'ok' ((@(Get-Process -Name Photoshop -ErrorAction SilentlyContinue) | ForEach-Object { [PsmcpWindows]::List([uint32]$_.Id) }) -join "\`n")
+    }
+    elseif ($parts[1] -eq 'close') {
+      LoadWindows
+      Reply $id 'ok' ([PsmcpWindows]::Close([IntPtr][int64]$words[0]))
     }
     elseif ($parts[1] -eq 'click') {
       LoadWindows

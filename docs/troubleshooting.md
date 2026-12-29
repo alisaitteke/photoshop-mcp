@@ -79,6 +79,7 @@ Every script runs with `app.displayDialogs = DialogModes.NO`, but a few prompts 
 On Windows the server looks at the open window:
 
 - A message with an icon, a text and a single button is closed, and the call goes on. The tool result says what the message was. Set `PSMCP_CLOSE_MESSAGES=0` to leave these open.
+- Adobe's sign-in and billing windows are closed once per call while no document is open, for example when Photoshop shows a payment reminder as it starts. The tool result says so. With a document open they stay, since Photoshop may quit when they are closed. The same variable turns this off.
 - Any other window, such as a save prompt, is not touched. Tools return `photoshop_busy` with its text and buttons.
 - When a script itself opens a window that needs an answer, the call ends with `extendscript_timeout` after a few seconds. The script goes on once the window is answered.
 - `photoshop_busy` without a window text means that Free Transform, crop or text editing is not finished.

@@ -3,6 +3,8 @@ import {
   describeDialog,
   dialogText,
   findDialog,
+  hasOpenDocument,
+  isAccountWindow,
   needsDecision,
   onlyButton,
   parseWindows,
@@ -24,7 +26,7 @@ const CLOSE_CHECK_MS = 200;
 
 const closedMessages: string[] = [];
 
-/** Texts of the Photoshop messages closed since the last call, for the tool result. */
+/** Texts of the Photoshop windows closed since the last call, for the tool result. */
 export function takeClosedMessages(): string[] {
   return closedMessages.splice(0);
 }
@@ -45,6 +47,8 @@ export class WindowsBridge {
   private logger = new Logger('WindowsBridge');
   /** The window that kept the current script waiting when it was last looked at. */
   private openWindow: string | null = null;
+  private closedInRun = 0;
+  private accountWindowClosed = false;
 
   constructor(
     private readonly scripts = new WindowsHost(),
@@ -61,7 +65,8 @@ export class WindowsBridge {
   async run(progIds: string[], script: string, timeoutMs: number): Promise<string> {
     const deadline = Date.now() + timeoutMs;
     this.openWindow = null;
-    let closed = 0;
+    this.closedInRun = 0;
+    this.accountWindowClosed = false;
     let rejected = 0;
     for (;;) {
       const reply = await this.runOnce(progIds, script, Math.max(1, deadline - Date.now()));
@@ -70,10 +75,7 @@ export class WindowsBridge {
 
       // Rejected before it ran, so it can be sent again.
       const dialog = await this.findDialog();
-      if (dialog && closed < MAX_CLOSED_MESSAGES && (await this.closeMessage(dialog))) {
-        closed += 1;
-        continue;
-      }
+      if (dialog && (await this.closeDialog(dialog))) continue;
       if (dialog) throw new Error(`photoshop_busy: ${describeDialog(dialog)}`);
       rejected += 1;
       if (rejected >= BUSY_ATTEMPTS) throw new Error(`photoshop_busy (COM ${reply.text})`);
@@ -126,7 +128,7 @@ export class WindowsBridge {
     while (!settled()) {
       const dialog = await this.findDialog();
       if (settled()) break;
-      const closed = dialog !== null && (await this.closeMessage(dialog));
+      const closed = dialog !== null && (await this.closeDialog(dialog));
       this.openWindow = dialog && !closed ? describeDialog(dialog) : null;
       if (dialog && !closed && (!started() || needsDecision(dialog))) {
         // Two looks in a row, so a window that is just closing does not count.
@@ -146,30 +148,43 @@ export class WindowsBridge {
     return new Promise<never>(() => {});
   }
 
-  private async findDialog(): Promise<PhotoshopWindow | null> {
+  private async listWindows(): Promise<PhotoshopWindow[]> {
     try {
       const reply = await this.windows.request('windows', []);
       if (reply.status !== 'ok') throw new Error(reply.text);
-      return findDialog(parseWindows(reply.text));
+      return parseWindows(reply.text);
     } catch (error) {
       this.logger.debug('Could not list the Photoshop windows:', error);
-      return null;
+      return [];
     }
   }
 
-  private async closeMessage(dialog: PhotoshopWindow): Promise<boolean> {
+  private async findDialog(): Promise<PhotoshopWindow | null> {
+    return findDialog(await this.listWindows());
+  }
+
+  /** Closes a window that leaves nothing to decide. False when it is still there. */
+  private async closeDialog(dialog: PhotoshopWindow): Promise<boolean> {
+    if (!mayCloseMessages() || this.closedInRun >= MAX_CLOSED_MESSAGES) return false;
     const button = onlyButton(dialog);
-    if (!button || !mayCloseMessages()) return false;
-    const reply = await this.windows
-      .request('click', [dialog.handle, button.handle])
-      .catch(() => null);
+    if (isAccountWindow(dialog)) {
+      if (this.accountWindowClosed || hasOpenDocument(await this.listWindows())) return false;
+      this.accountWindowClosed = true;
+    } else if (!button) {
+      return false;
+    }
+    const reply = await (button
+      ? this.windows.request('click', [dialog.handle, button.handle])
+      : this.windows.request('close', [dialog.handle])
+    ).catch(() => null);
     if (reply?.text !== 'True') return false;
     for (let check = 0; check < CLOSE_CHECKS; check++) {
       await sleep(CLOSE_CHECK_MS);
       if ((await this.findDialog())?.handle !== dialog.handle) {
         const text = dialogText(dialog);
-        this.logger.info(`Closed a Photoshop message: ${text}`);
+        this.logger.info(`Closed a Photoshop window: ${text}`);
         closedMessages.push(text);
+        this.closedInRun += 1;
         return true;
       }
     }

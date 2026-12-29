@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `photoshop_set_home_screen` turns the Home screen and its "What's new" pages on or off.
-- Windows: a Photoshop message with a single button no longer stops every tool. It is closed and the tool result says what it was. Set `PSMCP_CLOSE_MESSAGES=0` to leave these messages open.
+- Windows: a Photoshop message with a single button no longer stops every tool. It is closed and the tool result says what it was. Adobe's sign-in and billing windows are closed too while no document is open, so a payment reminder at launch does not keep the first call waiting. Set `PSMCP_CLOSE_MESSAGES=0` to leave these windows open.
 - Windows: `photoshop_busy` names the open window and its buttons. A window that opens in the middle of a script ends the call after a few seconds instead of after the full timeout.
 
 ### Changed

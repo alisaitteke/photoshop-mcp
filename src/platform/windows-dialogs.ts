@@ -8,21 +8,34 @@ export interface WindowControl {
 }
 
 export interface PhotoshopWindow extends WindowControl {
+  /** Set when the window comes from another program that Photoshop opened. */
+  program?: string;
   controls: WindowControl[];
 }
 
 const MAIN_WINDOW_CLASS = 'Photoshop';
 const MESSAGE_BOX_CLASS = 'PSDialogBox';
+const ACCOUNT_PROGRAM = /^adobe_licensing/i;
+/** Photoshop puts "name @ 66.7% (mode)" in the title while a document is open. */
+const DOCUMENT_TITLE = / @ [\d.,]+ ?%/;
 const STATIC_ICON = 3;
 const PUSH_BUTTONS = new Set([0, 1]);
 const CHECK_BOXES = new Set([2, 3]);
 
-/** Reads the listing of the host: a `W` line per window, followed by a `C` line per control. */
+/**
+ * Reads the listing of the host: a `W` line per window, followed by a `P` line with the
+ * program when that is not Photoshop, and a `C` line per control.
+ */
 export function parseWindows(listing: string): PhotoshopWindow[] {
   const windows: PhotoshopWindow[] = [];
   for (const line of listing.split('\n')) {
     const [type, handle, className, kind, enabled, ...text] = line.split('\t');
     if (!handle) continue;
+    if (type === 'P') {
+      const window = windows[windows.length - 1];
+      if (window) window.program = handle;
+      continue;
+    }
     const control = {
       handle,
       className,
@@ -81,7 +94,23 @@ export function onlyButton(dialog: PhotoshopWindow): WindowControl | null {
   return isMessage ? buttons[0] : null;
 }
 
+/**
+ * Sign-in, billing and licence windows are web pages of an Adobe helper program, and which
+ * one is open cannot be told from outside. Photoshop may quit when some of them are closed,
+ * so that is only safe while no document is open.
+ */
+export function isAccountWindow(dialog: PhotoshopWindow): boolean {
+  return ACCOUNT_PROGRAM.test(dialog.program ?? '');
+}
+
+export function hasOpenDocument(windows: PhotoshopWindow[]): boolean {
+  return windows.some(
+    ({ className, text }) => className === MAIN_WINDOW_CLASS && DOCUMENT_TITLE.test(text)
+  );
+}
+
 export function dialogText(dialog: PhotoshopWindow): string {
+  if (isAccountWindow(dialog)) return 'Adobe account window (sign-in, billing or licence)';
   const text = dialog.controls
     .filter(({ className, text: value }) => className === 'Static' && value !== '')
     .map(({ text: value }) => value)
