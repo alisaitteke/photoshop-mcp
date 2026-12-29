@@ -59,23 +59,20 @@ Version bumps ship from **`master`**. Pushing a version tag triggers the
 publishes to npm, publishes metadata to the [Official MCP Registry](https://registry.modelcontextprotocol.io),
 and refreshes release notes once npm is live.
 
-**npm access:** the publish job tries npm trusted publishing first and falls back to
-the repository secret `NPM_TOKEN`.
+**npm access:** the publish job signs in through npm trusted publishing, so there is no
+token to renew. The publisher is set on npmjs.com, in the package's **Settings →
+Trusted publishing**, with `npm publish` allowed:
 
-- **Token:** a granular npm token with read and write access to
-  `@alisaitteke/photoshop-mcp` and **Bypass 2FA** on. npm caps it at 90 days, so
-  replace the secret before it expires. npm ends direct publishing with tokens in
-  January 2027.
-- **Trusted publishing:** on npmjs.com, open the package's **Settings → Trusted
-  publishing**, add a GitHub Actions publisher and allow `npm publish`. A new
-  publisher expires after 48 hours unless a release goes out with it.
+| Field | Value |
+| ----- | ----- |
+| Organization or user | `alisaitteke` |
+| Repository | `photoshop-mcp` |
+| Workflow filename | `release.yml` |
+| Environment name | `release` |
 
-  | Field | Value |
-  | ----- | ----- |
-  | Organization or user | `alisaitteke` |
-  | Repository | `photoshop-mcp` |
-  | Workflow filename | `release.yml` |
-  | Environment name | `release` |
+npm does not let you edit the workflow filename: if you rename the file, delete the
+publisher and add a new one.
+A new publisher expires after 48 hours unless a release goes out with it.
 
 1. Merge feature work to `master`.
 2. Bump the `version` field in the root [`package.json`](package.json) only (the

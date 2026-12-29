@@ -120,8 +120,8 @@ jobs:
             exit 1
           fi
 
-      # npm tries the trusted publisher on npmjs.com first, then NPM_TOKEN. It hides
-      # why the first one failed, so print that from its log.
+      # npm signs in through the trusted publisher on npmjs.com. It hides why a sign-in
+      # failed, so print that from its log.
       # A re-run passes when this version was already uploaded.
       - name: Publish to npm
         run: |
@@ -131,11 +131,10 @@ jobs:
           npm publish --provenance --access public 2>&1 | tee "$LOG" || STATUS=$?
           grep -h " oidc " ~/.npm/_logs/*-debug-0.log || true
           if [[ $STATUS -ne 0 ]] && ! grep -qiE "cannot publish over|EPUBLISHCONFLICT" "$LOG"; then
-            echo "::error::npm rejected the package. NPM_TOKEN may have expired, see CONTRIBUTING.md § Releasing."
+            echo "::error::npm rejected the package. Check the trusted publisher on npmjs.com, see CONTRIBUTING.md § Releasing."
             exit "$STATUS"
           fi
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           # npm keeps 10 logs, and the build scripts it runs push its own log out.
           NPM_CONFIG_LOGS_MAX: 100
 
