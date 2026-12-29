@@ -26,11 +26,22 @@ public static class PsmcpWindows {
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint relation);
   [DllImport("user32.dll")] static extern bool IsChild(IntPtr parent, IntPtr window);
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int size);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr size, StringBuilder text, uint flags, uint timeout, out IntPtr result);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+
+  static uint ProcessOf(IntPtr window) {
+    uint pid = 0;
+    if (window != IntPtr.Zero) GetWindowThreadProcessId(window, out pid);
+    return pid;
+  }
+
+  static string NameOf(uint pid) {
+    try { return System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { return ""; }
+  }
 
   static string Describe(string kind, IntPtr window) {
     StringBuilder name = new StringBuilder(256);
@@ -46,11 +57,13 @@ public static class PsmcpWindows {
   public static string List(uint pid) {
     List<string> lines = new List<string>();
     EnumWindows(delegate(IntPtr window, IntPtr state) {
-      uint owner;
-      GetWindowThreadProcessId(window, out owner);
-      if (owner != pid || !IsWindowVisible(window)) return true;
+      if (!IsWindowVisible(window)) return true;
+      // Adobe's sign-in and billing windows come from another program and are owned by Photoshop.
+      uint process = ProcessOf(window);
+      if (process != pid && ProcessOf(GetWindow(window, 4)) != pid) return true;
       string line = Describe("W", window);
       lines.Add(line);
+      if (process != pid) lines.Add("P\\t" + NameOf(process));
       // The main window has hundreds of controls and none of them matter here.
       if (line.Split('\\t')[2] == "Photoshop") return true;
       int left = 60;
