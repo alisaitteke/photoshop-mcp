@@ -59,9 +59,18 @@ Version bumps ship from **`master`**. Pushing a version tag triggers the
 publishes to npm, publishes metadata to the [Official MCP Registry](https://registry.modelcontextprotocol.io),
 and refreshes release notes once npm is live.
 
-**One-time setup:** add an npm automation token as the repository secret `NPM_TOKEN`
-(Settings → Secrets and variables → Actions). Use an npm **Automation** or
-**Publish** token scoped to `@alisaitteke/photoshop-mcp` (or the whole org).
+**One-time setup:** the workflow publishes without an npm token. On npmjs.com, open
+the package's **Settings → Trusted publishing**, add a GitHub Actions publisher and
+allow `npm publish`:
+
+| Field | Value |
+| ----- | ----- |
+| Organization or user | `alisaitteke` |
+| Repository | `photoshop-mcp` |
+| Workflow filename | `release.yml` |
+| Environment name | `release` |
+
+A new publisher expires after 48 hours unless a release goes out with it.
 
 1. Merge feature work to `master`.
 2. Bump the `version` field in the root [`package.json`](package.json) only (the

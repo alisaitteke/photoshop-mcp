@@ -5,10 +5,16 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.8.0] - 2026-12-29
+
+[v1.7.40...v1.8.0](https://github.com/alisaitteke/photoshop-mcp/compare/v1.7.40...v1.8.0)
 
 ### Added
 
+- `photoshop_batch_process_images` removes backgrounds, resizes and converts a folder of images in one call. It skips finished files when you run it again.
+- `photoshop_batch_edit_layers` renames many layers and replaces their text in one undo step.
+- `photoshop_export_layers` saves layers or groups as separate transparent PNG files.
+- `photoshop_execute_script` takes `background: true` for long scripts, and `photoshop_get_script_job` reports their progress and result.
 - `photoshop_refine_layer_mask` moves or softens the edge of an existing mask and brings back areas hidden inside the subject.
 - Background removal takes `edge_shift_px`, `enclosed_areas`, `defringe_px` and `method`. `photoshop_batch_process_images` takes the same options as `cutout`.
 - `photoshop_create_shape` and `photoshop_set_shape_style` for vector rectangles, ellipses, lines, arrows, polygons, free paths and traced selections.
@@ -23,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `photoshop_get_layers` returns 200 layers per call. When `has_more` is true, call it again with `offset` set to `next_offset`.
+- `photoshop_close_document` with `save: true` fails on a document that was never saved. It used to open the Save As dialog and block Photoshop.
 - When Remove Background is not available and the backdrop is plain, areas of the backdrop colour inside the subject stay visible. Pass `enclosed_areas: "remove"` with `method: "uniform_background"` to cut them out.
 - `photoshop_recipe_remove_background` no longer lists `use_generative`, which had no effect.
 
@@ -46,6 +54,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows: scripts run when the temp path contains an apostrophe.
 - An unreadable Photoshop version no longer disables the generative tools, and Windows reads the version from `Photoshop.exe`. A year such as "2020" is mapped to its version number, so it no longer enables features that version lacks.
 - An invalid `PHOTOSHOP_PATH` is logged as a warning instead of being skipped silently.
+
+## [1.7.40] - 2026-12-23
+
+[v1.7.38...v1.7.40](https://github.com/alisaitteke/photoshop-mcp/compare/v1.7.38...v1.7.40)
+
+This version was not published to npm.
+
+### Fixes
+
+- fix(mcpb): drop enum from logLevel user_config [(#148)](https://github.com/alisaitteke/photoshop-mcp/pull/148) (`c839977`)
+- fix(generative): route generative fill through syntheticFill [(#108)](https://github.com/alisaitteke/photoshop-mcp/pull/108) [(#109)](https://github.com/alisaitteke/photoshop-mcp/pull/109) (`d68a74f`)
+
+### Documentation
+
+- docs: add Nico IA video walkthrough to README [(#138)](https://github.com/alisaitteke/photoshop-mcp/pull/138) (`3cc63d0`)
+
+### Version bumps
+
+- 1.7.39 (`04e5e3e`)
 
 ## [1.7.38] - 2026-11-10
 
@@ -895,21 +922,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 1.1.1 (`5cac9c1`)
 - 1.1.0 (`6e1c1f0`)
 - 1.0.0 (`17d8d91`)
-
-## [1.7.40] - 2026-12-23
-
-[v1.7.38...HEAD](https://github.com/alisaitteke/photoshop-mcp/compare/v1.7.38...HEAD) *(pending tag v1.7.40)*
-
-### Fixes
-
-- fix(mcpb): drop enum from logLevel user_config [(#148)](https://github.com/alisaitteke/photoshop-mcp/pull/148) (`c839977`)
-- fix(generative): route generative fill through syntheticFill [(#108)](https://github.com/alisaitteke/photoshop-mcp/pull/108) [(#109)](https://github.com/alisaitteke/photoshop-mcp/pull/109) (`d68a74f`)
-
-### Documentation
-
-- docs: add Nico IA video walkthrough to README [(#138)](https://github.com/alisaitteke/photoshop-mcp/pull/138) (`3cc63d0`)
-
-### Version bumps
-
-- 1.7.39 (`04e5e3e`)
-
