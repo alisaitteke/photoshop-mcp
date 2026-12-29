@@ -3,6 +3,7 @@ import { extname, isAbsolute, join } from 'node:path';
 import { ToolDefinition, ToolResult } from '../../core/tool-registry.js';
 import { resolveExportPath } from '../../lib/export-paths.js';
 import { PhotoshopConnection } from '../../platform/connection.js';
+import { photoshopText } from '../../utils/js-string.js';
 import { clampInt, executeStandaloneRecipe, jsString, toolFailure, BATCH_SCRIPT_TIMEOUT_MS } from './_shared.js';
 
 const TOOL_NAME = 'photoshop_recipe_batch_watermark';
@@ -200,7 +201,7 @@ async function runBatchWatermark(
       var wmLayer = doc.artLayers.add();
       wmLayer.kind = LayerKind.TEXT;
       var ti = wmLayer.textItem;
-      ti.contents = "${jsString(text)}";
+      ti.contents = "${jsString(photoshopText(text))}";
       var fs = ${fontSize};
       if (fs <= 0) fs = Math.max(8, Math.round(H * 0.04));
       ti.size = new UnitValue(fs, 'px');

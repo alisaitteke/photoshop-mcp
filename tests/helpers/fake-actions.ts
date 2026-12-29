@@ -394,7 +394,7 @@ export function fakeActions(options: FakeActionsOptions = {}) {
   const run = (script: string): unknown => {
     // The real suspendHistory evaluates its second argument in the caller's scope.
     const runnable = script.replace(
-      /__mcp_recipe_doc\.suspendHistory\(([\s\S]*?)\n\s*\);/,
+      /(?:__mcp_recipe_doc|__undoDoc)\.suspendHistory\(([\s\S]*?)\n\s*\);/,
       'eval([$1][1]);'
     );
     const toSource = `Object.defineProperty(Object.prototype, 'toSource', {

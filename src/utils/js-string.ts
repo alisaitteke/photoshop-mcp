@@ -12,6 +12,11 @@ export function jsString(value: string): string {
     });
 }
 
+/** Text for `TextItem.contents`: Photoshop only starts a new line at a carriage return. */
+export function photoshopText(text: string): string {
+  return text.replace(/\r\n|\n/g, '\r');
+}
+
 /** Complete double-quoted ExtendScript string literal. Prefer this over interpolating `jsString` raw. */
 export function jsStringLiteral(value: string): string {
   return `"${jsString(value)}"`;

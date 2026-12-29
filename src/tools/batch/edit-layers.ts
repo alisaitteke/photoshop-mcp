@@ -1,6 +1,6 @@
 import type { ToolResult } from '../../core/tool-registry.js';
 import type { PhotoshopConnection } from '../../platform/connection.js';
-import { jsStringLiteral } from '../../utils/js-string.js';
+import { jsStringLiteral, photoshopText } from '../../utils/js-string.js';
 import { atomicFailureFromError } from '../atomic-shared.js';
 import { toolFailure, wrapInSuspendHistory } from '../recipes/_shared.js';
 import {
@@ -42,7 +42,7 @@ export async function editLayers(
       );
     }
     const inNames = args.find_in === 'names';
-    const literal = (value: string) => jsStringLiteral(inNames ? value : photoshopLines(value));
+    const literal = (value: string) => jsStringLiteral(inNames ? value : photoshopText(value));
     plan = `findMatches(${literal(find)}, ${literal(args.replace)}, ${inNames})`;
   }
 
@@ -67,11 +67,6 @@ export async function editLayers(
   }
 }
 
-/** Photoshop text uses carriage returns for line breaks. */
-function photoshopLines(text: string): string {
-  return text.replace(/\r\n|\n/g, '\r');
-}
-
 function editLiteral(raw: unknown): string | null {
   if (raw === null || typeof raw !== 'object') return null;
   const edit = raw as Record<string, unknown>;
@@ -91,7 +86,7 @@ function editLiteral(raw: unknown): string | null {
   }
   if (newText !== undefined) {
     if (typeof newText !== 'string') return null;
-    fields.push(`text: ${jsStringLiteral(photoshopLines(newText))}`);
+    fields.push(`text: ${jsStringLiteral(photoshopText(newText))}`);
   }
   return `{ ${fields.join(', ')} }`;
 }

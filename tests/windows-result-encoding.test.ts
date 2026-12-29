@@ -49,6 +49,22 @@ describe('Windows cscript bridge encoding', () => {
     expect(script).not.toContain('WScript.Echo result');
   });
 
+  it('retries a rejected call and names it, since Windows gives it no description', () => {
+    const script = buildWindowsBridgeScript();
+    const call = script.indexOf('photoshopApp.DoJavaScript(');
+
+    expect(script).toContain('IsBusy = (number = &H8001010A Or number = &H80010001)');
+    expect(script.indexOf('For attempt = 1 To')).toBeLessThan(call);
+    expect(script.indexOf('If Not IsBusy(errNumber) Then Exit For')).toBeGreaterThan(call);
+    expect(script).toContain('WriteResult "ERROR: photoshop_busy (COM 0x" & Hex(errNumber) & ")"');
+  });
+
+  it('reports the COM code of any other failure without a description', () => {
+    expect(buildWindowsBridgeScript()).toContain(
+      'If text = "" Then text = "COM error 0x" & Hex(number)'
+    );
+  });
+
   it('passes an apostrophe-containing JSX path as a double-quoted ExtendScript File', () => {
     const script = buildWindowsBridgeScript();
 

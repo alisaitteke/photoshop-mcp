@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jsString, jsStringLiteral } from '../src/utils/js-string.js';
+import { jsString, jsStringLiteral, photoshopText } from '../src/utils/js-string.js';
 
 // Characters built via fromCharCode so no raw control/line-terminator bytes
 // end up in this source file.
@@ -61,5 +61,11 @@ describe('jsString', () => {
     expect(jsStringLiteral('São')).toBe('"S\\u00e3o"');
     // eslint-disable-next-line no-eval
     expect(eval(jsStringLiteral('São Paulo — "skyline"'))).toBe('São Paulo — "skyline"');
+  });
+});
+
+describe('photoshopText', () => {
+  it('turns every kind of line break into a carriage return', () => {
+    expect(photoshopText('a\nb\r\nc\rd')).toBe('a\rb\rc\rd');
   });
 });

@@ -5,6 +5,14 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Windows: when a dialog is open in Photoshop, tools return `photoshop_busy` and say what to do. They returned `unknown` with an empty message before. A call that Photoshop rejects for a moment is sent again for up to two seconds.
+- Line breaks in text start a new line in `photoshop_create_text_layer`, `photoshop_update_text_content` and `photoshop_recipe_batch_watermark`. The text stayed on one line before.
+- One undo takes back all of `photoshop_create_text_layer`, `photoshop_set_text_style`, `photoshop_create_layer` and `photoshop_fit_layer_to_document`. They made two to eight steps before. When one of them fails, the document goes back to where it was.
+
 ## [1.8.2] - 2026-12-29
 
 [v1.8.1...v1.8.2](https://github.com/alisaitteke/photoshop-mcp/compare/v1.8.1...v1.8.2)

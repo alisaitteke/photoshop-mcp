@@ -4,7 +4,8 @@
  */
 
 import { isRawFile, needsHeicName, OPEN_FILE_HELPERS } from '../lib/raw-files.js';
-import { jsString, jsStringLiteral } from '../utils/js-string.js';
+import { jsString, jsStringLiteral, photoshopText } from '../utils/js-string.js';
+import { asOneUndoStep } from './undo-step.js';
 import { GRADIENT_HELPERS, stopsLiteral, type GradientStop } from './gradient-snippets.js';
 
 /**
@@ -1336,7 +1337,7 @@ export const ExtendScriptSnippets = {
     fontSize = 24,
     fontName?: string,
     styleLiteral = '{}'
-  ) => `
+  ) => asOneUndoStep('Create Text Layer', `
     ${getContextInfo}
     ${resolveFontPostScriptName}
     ${textStyleHelpers}
@@ -1347,7 +1348,7 @@ export const ExtendScriptSnippets = {
     var doc = app.activeDocument;
     var textLayer = doc.artLayers.add();
     textLayer.kind = LayerKind.TEXT;
-    textLayer.textItem.contents = "${jsString(text)}";
+    textLayer.textItem.contents = "${jsString(photoshopText(text))}";
     textLayer.textItem.position = [${x}, ${y}];
     textLayer.textItem.size = ${fontSize};
     ${fontName ? `
@@ -1370,7 +1371,7 @@ export const ExtendScriptSnippets = {
       context: getContextInfo()
     };
     return result;
-  `,
+  `),
 
   /**
    * Place an image file as a layer.
@@ -1576,7 +1577,7 @@ export const ExtendScriptSnippets = {
   /**
    * Create a new layer
    */
-  newLayer: (name?: string) => `
+  newLayer: (name?: string) => asOneUndoStep('New Layer', `
     ${getContextInfo}
     
     if (app.documents.length === 0) {
@@ -1592,7 +1593,7 @@ export const ExtendScriptSnippets = {
       context: getContextInfo()
     };
     return result;
-  `,
+  `),
 
   /**
    * Delete active layer
@@ -1862,7 +1863,7 @@ export const ExtendScriptSnippets = {
   /**
    * Scale active layer to fit document (maintain aspect ratio)
    */
-  fitLayerToDocument: (fillDocument = false) => `
+  fitLayerToDocument: (fillDocument = false) => asOneUndoStep('Fit Layer to Document', `
     ${getContextInfo}
     
     if (app.documents.length === 0) {
@@ -1921,7 +1922,7 @@ export const ExtendScriptSnippets = {
       context: getContextInfo()
     };
     return result;
-  `,
+  `),
 
   /**
    * Scale active layer by percentage
@@ -2823,20 +2824,20 @@ export const ExtendScriptSnippets = {
       throw new Error('Active layer is not a text layer');
     }
     
-    layer.textItem.contents = "${jsString(newText)}";
+    layer.textItem.contents = "${jsString(photoshopText(newText))}";
     
     return { 
       text: layer.textItem.contents
     };
   `,
 
-  setTextStyle: (styleLiteral: string) => `
+  setTextStyle: (styleLiteral: string) => asOneUndoStep('Set Text Style', `
     ${resolveFontPostScriptName}
     ${textStyleHelpers}
     var layer = __mcp_requireTextLayer();
     __mcp_applyTextStyle(layer.textItem, ${styleLiteral});
     return { style: __mcp_readTextStyle(layer.textItem) };
-  `,
+  `),
 
   setTextRanges: (rangesLiteral: string) => `
     ${resolveFontPostScriptName}

@@ -31,6 +31,14 @@ describe('photoshop_starting (#120)', () => {
 });
 
 describe('dialogs (#117)', () => {
+  it('names the open dialog when Windows rejects the call', () => {
+    const envelope = classifyError('Error creating layer: photoshop_busy (COM 0x8001010A)');
+    expect(envelope.code).toBe('photoshop_busy');
+    expect(envelope.suggested_next_tool).toBe('photoshop_ping');
+    expect(envelope.message).toMatch(/dialog/i);
+    expect(envelope.message).toMatch(/nothing was changed/i);
+  });
+
   it('ping timeout mentions an open dialog the user has to dismiss', () => {
     const refined = refineTimeoutEnvelope(
       'photoshop_ping',

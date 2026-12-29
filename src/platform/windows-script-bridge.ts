@@ -9,6 +9,10 @@ export const WINDOWS_RESULT_ENV = 'PSMCP_RESULT';
 const DEFAULT_COM_PROG_ID = 'Photoshop.Application';
 const COM_PROG_ID_PATTERN = /^Photoshop\.Application(\.\d+)?$/;
 
+/** Photoshop also rejects calls for a moment while it redraws or finishes starting. */
+const BUSY_ATTEMPTS = 5;
+const BUSY_RETRY_MS = 500;
+
 let comProgIds: string[] = [DEFAULT_COM_PROG_ID];
 
 /**
@@ -35,6 +39,18 @@ export function buildWindowsBridgeScript(): string {
 On Error Resume Next
 Dim shell, jsxPath, outFile, photoshopApp, result, jsxForJs
 Dim progIds, progId, connected, connectError
+Dim attempt, errNumber, errText
+
+' RPC_E_SERVERCALL_RETRYLATER and RPC_E_CALL_REJECTED: a dialog is open or an
+' edit is in progress. The script has not run, so sending it again is safe.
+Function IsBusy(number)
+    IsBusy = (number = &H8001010A Or number = &H80010001)
+End Function
+
+Function DescribeError(number, text)
+    If text = "" Then text = "COM error 0x" & Hex(number)
+    DescribeError = text
+End Function
 
 Sub WriteResult(text)
     On Error Resume Next
@@ -78,19 +94,29 @@ For Each progId In progIds
         connected = True
         Exit For
     End If
-    If connectError = "" Then connectError = Err.Description
+    If connectError = "" Then connectError = DescribeError(Err.Number, Err.Description)
 Next
 If Not connected Then
     WriteResult "ERROR: Failed to connect to Photoshop (COM: " & Join(progIds, ", ") & ") - " & connectError
     WScript.Quit 1
 End If
 
-Err.Clear
 jsxForJs = Replace(jsxPath, "\\", "/")
-result = photoshopApp.DoJavaScript("$.evalFile(new File(""" & jsxForJs & """))")
+For attempt = 1 To ${BUSY_ATTEMPTS}
+    Err.Clear
+    result = photoshopApp.DoJavaScript("$.evalFile(new File(""" & jsxForJs & """))")
+    errNumber = Err.Number
+    errText = Err.Description
+    If Not IsBusy(errNumber) Then Exit For
+    If attempt < ${BUSY_ATTEMPTS} Then WScript.Sleep ${BUSY_RETRY_MS}
+Next
 
-If Err.Number <> 0 Then
-    WriteResult "ERROR: " & Err.Description
+If IsBusy(errNumber) Then
+    WriteResult "ERROR: photoshop_busy (COM 0x" & Hex(errNumber) & ")"
+    WScript.Quit 1
+End If
+If errNumber <> 0 Then
+    WriteResult "ERROR: " & DescribeError(errNumber, errText)
     WScript.Quit 1
 End If
 
