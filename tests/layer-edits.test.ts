@@ -13,7 +13,7 @@ function setup(options: FakeActionsOptions = {}) {
   const ps = fakeActions({
     ...options,
     onAction: (event, desc, fake) => {
-      if (event === 'make' && desc.using._obj) fake.addLayer({ name: 'Gradient 1' });
+      if (event === 'make' && desc.using?._obj) fake.addLayer({ name: 'Gradient 1' });
       if (event === 'newPlacedLayer') fake.active.kind = 'LayerKind.SMARTOBJECT';
       options.onAction?.(event, desc, fake);
     },

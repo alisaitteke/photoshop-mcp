@@ -66,6 +66,12 @@ describe('photoshop_liquify', () => {
     expect(ps.selection).toBe('user');
   });
 
+  it('changes the pixels, not the mask that was clicked last', async () => {
+    const { ps, liquify } = setup({ maskTargeted: true });
+    expect(await liquify(push)).toMatchObject({ ok: true });
+    expect(ps.calls).toHaveLength(1);
+  });
+
   it('deletes its maps', async () => {
     const files: string[] = [];
     const { ps, liquify } = setup();

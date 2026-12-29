@@ -75,6 +75,8 @@ export function onTargetLayer(layerName: string, work: string): string {
     var hidden = __mcp_reveal(original);
     doc.activeLayer = original;
     var locks = __mcp_unlock(original);
+    // A layer whose mask was clicked last would get its mask edited. Groups have no pixels.
+    try { __mcp_targetPixels(doc); } catch (eTarget) {}
     try {
       return (function () {
         ${work}

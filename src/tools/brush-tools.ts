@@ -194,7 +194,13 @@ async function drawStrokes(
     var userBrush = brushOptions();
     try {
       __mcp_withoutSelection(doc, function () {
-        layer = doc.artLayers.add();
+        // artLayers.add() would leave the group or artboard of the active layer.
+        var layerRef = new ActionReference();
+        layerRef.putClass(sTID('layer'));
+        var newLayer = new ActionDescriptor();
+        newLayer.putReference(sTID('null'), layerRef);
+        executeAction(sTID('make'), newLayer, DialogModes.NO);
+        layer = doc.activeLayer;
         layer.name = ${jsStringLiteral(layerNameArg(args) || 'Brush strokes')};
         for (var r = 0; r < runs.length; r++) {
           setRoundBrush(runs[r][0]);

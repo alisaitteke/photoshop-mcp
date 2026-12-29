@@ -558,7 +558,7 @@ Push, enlarge or shrink round areas, for example to slim a face or narrow a wais
   - `bloat`, `pucker`: `strength` 1 to 100 (default 30)
 - `layer_name` (string, optional)
 
-A pixel layer is changed directly. Text, shapes and Smart Objects are kept and hidden, and a pixel copy named `<layer> (liquify)` is changed instead.
+A pixel layer is changed directly, and a linked layer mask moves with it, so a cut-out keeps its edge. Text, shapes and Smart Objects are kept and hidden, and a pixel copy named `<layer> (liquify)` is changed instead.
 
 ```javascript
 // Example: slimmer cheeks

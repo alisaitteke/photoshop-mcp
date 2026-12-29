@@ -67,7 +67,8 @@ async function addReflection(
     var end = floor + height * ${length} / 100;
 
     return __mcp_withoutSelection(doc, function () {
-      var copy = layer.duplicate();
+      // Placed first: moving a layer in the stack later can shift it inside an artboard.
+      var copy = layer.duplicate(layer, ElementPlacement.PLACEAFTER);
       doc.activeLayer = copy;
       // A Smart Object holds masks, effects and groups together while it is flipped.
       executeAction(sTID('newPlacedLayer'), undefined, DialogModes.NO);
@@ -77,7 +78,6 @@ async function addReflection(
       var center = (edge(copy, 1) + edge(copy, 3)) / 2;
       __mcp_flip('vertical');
       copy.translate(UnitValue(0, 'px'), UnitValue(2 * bottom - 2 * center + ${gap}, 'px'));
-      copy.move(layer, ElementPlacement.PLACEAFTER);
       ${blur > 0 ? `copy.applyGaussianBlur(${blur});` : ''}
       copy.opacity = ${opacity};
 

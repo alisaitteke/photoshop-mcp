@@ -91,7 +91,7 @@ export function createWarpTools(connection: PhotoshopConnection): ToolDefinition
           'Do NOT use when: the whole layer should bend — use photoshop_warp_layer.\n\n' +
           'Keep faces natural: radius about half of the feature, moves of 2 to 5% of the face width, strength 15 to 40. To slim a face, push both cheeks inwards.\n\n' +
           'Returns: JSON { ok, summary, details: { layer_name, edits, worked_on_copy } }.\n' +
-          'Preconditions: active document with 8 or 16 bits per channel; not a group. Side effects: changes the pixels of a pixel layer. Text, shapes and Smart Objects are kept, hidden, and a pixel copy named "<layer> (liquify)" is changed instead. The active selection is ignored and kept. One history step.',
+          'Preconditions: active document with 8 or 16 bits per channel; not a group. Side effects: changes the pixels of a pixel layer, and a linked mask moves with them, so cut-outs keep their edge. Text, shapes and Smart Objects are kept, hidden, and a pixel copy named "<layer> (liquify)" is changed instead. The active selection is ignored and kept. One history step.',
         inputSchema: {
           type: 'object',
           properties: {

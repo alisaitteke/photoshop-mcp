@@ -24,6 +24,8 @@ export interface FakeActionsOptions {
   active?: number;
   mode?: string;
   selection?: boolean;
+  /** The mask of the active layer was clicked last. */
+  maskTargeted?: boolean;
   /** Tracing the selection finds no outline. */
   emptyOutline?: boolean;
   /** Action Manager properties of the document, as plain data. */
@@ -77,11 +79,11 @@ export function fakeActions(options: FakeActionsOptions = {}) {
       calls.push(`rasterize ${this.name}`);
       this.kind = 'LayerKind.NORMAL';
     }
-    duplicate() {
+    duplicate(other: Layer = this, how = 'PLACEBEFORE') {
       const copy = new Layer({ ...this, bounds: this.box, background: false } as FakeActionsLayer);
       copy.name = `${this.name} copy`;
       copy.parent = this.parent;
-      layers.splice(layers.indexOf(this), 0, copy);
+      layers.splice(layers.indexOf(other) + (how.endsWith('AFTER') ? 1 : 0), 0, copy);
       return copy;
     }
     translate(x: number | { as(): number }, y: number | { as(): number }) {
@@ -98,6 +100,7 @@ export function fakeActions(options: FakeActionsOptions = {}) {
       if (active === this) active = layers[0];
     }
     applyDisplace(sx: number, sy: number, _type: string, _edges: string, file: { fsName: string }) {
+      if (doc.activeChannels !== components) throw new Error('would displace the mask');
       calls.push(
         `displace ${Math.round(sx * 10) / 10},${Math.round(sy * 10) / 10} in ${selection} with ${file.fsName.split(/[\\/]/).pop()}`
       );
@@ -150,7 +153,7 @@ export function fakeActions(options: FakeActionsOptions = {}) {
     layerSets: [],
     pathItems,
     componentChannels: components,
-    activeChannels: components,
+    activeChannels: options.maskTargeted ? ['mask'] : components,
     artLayers: {
       add: () => addLayer({ name: 'Layer 1', bounds: [0, 0, 0, 0] }),
     },
@@ -307,6 +310,7 @@ export function fakeActions(options: FakeActionsOptions = {}) {
       return;
     }
     actions.push({ event, desc: data });
+    if (event === 'make' && data.null?.[0] === 'layer') addLayer({ name: 'Layer 1', bounds: [0, 0, 0, 0] });
     options.onAction?.(event, data, ps);
   };
   const executeActionGet = (ref: Reference) => {
