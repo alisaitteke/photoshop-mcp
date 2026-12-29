@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Windows: scripts go through one PowerShell process that stays open, instead of a new `cscript` per call. Simple calls take a third to a fifth of the time. It also works where Windows no longer includes VBScript; `cscript` stays as a fallback.
+- Windows: scripts go through one PowerShell process that stays open, instead of a new `cscript` per call. Simple calls take about a third of the time. It also works where Windows no longer includes VBScript; `cscript` stays as a fallback.
 
 ### Fixed
 
