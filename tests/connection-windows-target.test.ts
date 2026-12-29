@@ -128,10 +128,10 @@ describe('PhotoshopConnection picks the COM target on Windows', () => {
     writeFileSync(real, '');
     symlinkSync(join(home, 'real'), join(home, 'link'), 'junction');
     mocks.detect.mockResolvedValue({ version: '27.0.0', path: link, isRunning: true });
-    mocks.listRunning.mockResolvedValue([{ pid: process.pid, path: realpathSync(real) }]);
+    mocks.listRunning.mockResolvedValue([{ pid: process.pid, path: realpathSync.native(real) }]);
     mocks.readRegistrations.mockResolvedValue([
       { progId: 'Photoshop.Application', server: PS_BETA, serverExists: true },
-      { progId: 'Photoshop.Application.200', server: realpathSync(real), serverExists: true },
+      { progId: 'Photoshop.Application.200', server: realpathSync.native(real), serverExists: true },
     ]);
     await new PhotoshopConnection().executeScript('1');
     expect(usedProgIds).toEqual(['Photoshop.Application.200']);

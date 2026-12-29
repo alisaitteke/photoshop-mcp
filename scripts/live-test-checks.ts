@@ -1,0 +1,321 @@
+import { spawn } from 'node:child_process';
+import { mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ANIMATED_WEBP, TRANSPARENT_WEBP, jpegSize, writePng } from './live-test-files.js';
+
+export interface ToolReply {
+  isError: boolean;
+  text: string;
+  image?: Buffer;
+}
+
+export interface LiveTest {
+  run(
+    name: string,
+    args?: Record<string, unknown>,
+    opts?: { required?: boolean; skip?: string; expectError?: boolean }
+  ): Promise<boolean>;
+  call(name: string, args?: Record<string, unknown>): Promise<ToolReply>;
+  /** Records a pass with the returned text, or a failure when the function throws. */
+  check(label: string, test: () => Promise<string>): Promise<void>;
+  assetsDir: string;
+  exportDir: string;
+}
+
+const RED = { red: 230, green: 40, blue: 40 };
+
+function expect(condition: boolean, message: string): void {
+  if (!condition) throw new Error(message);
+}
+
+async function ok(test: LiveTest, name: string, args?: Record<string, unknown>): Promise<ToolReply> {
+  const reply = await test.call(name, args);
+  expect(!reply.isError, `${name}: ${reply.text}`);
+  return reply;
+}
+
+async function script<T>(test: LiveTest, code: string): Promise<T> {
+  const { text } = await ok(test, 'photoshop_execute_script', { code });
+  return JSON.parse(text.slice(text.indexOf('{'))) as T;
+}
+
+async function activeDocument(test: LiveTest): Promise<{ id: number; name: string }> {
+  return script(test, 'return { id: app.activeDocument.id, name: app.activeDocument.name };');
+}
+
+/** The visible color at one point, read from the open document. */
+async function colorAt(test: LiveTest, x: number, y: number): Promise<number[]> {
+  const { rgb } = await script<{ rgb: number[] }>(
+    test,
+    `var s = app.activeDocument.colorSamplers.add([UnitValue(${x}, 'px'), UnitValue(${y}, 'px')]);
+     var c = s.color.rgb;
+     var rgb = [Math.round(c.red), Math.round(c.green), Math.round(c.blue)];
+     s.remove();
+     return { rgb: rgb };`
+  );
+  return rgb;
+}
+
+const isRed = ([red, green, blue]: number[]): boolean => red > 180 && green < 90 && blue < 90;
+
+/** Tools added after the first version of this test. */
+export async function runNewerTools(test: LiveTest): Promise<void> {
+  const { assetsDir, exportDir } = test;
+  const line = { layer_name: 'MCP_Line' };
+
+  console.log('\n=== Phase 18: Shapes, text lists and brush strokes ===');
+  await test.run('photoshop_create_document', { width: 800, height: 600 }, { required: true });
+  await test.run('photoshop_create_shape', {
+    shape: 'rectangle',
+    x: 60,
+    y: 60,
+    width: 200,
+    height: 140,
+    corner_radius: 20,
+    fill: RED,
+    layer_name: 'MCP_Shape',
+  });
+  await test.run('photoshop_set_shape_style', { layer_name: 'MCP_Shape', corner_radius: 50 });
+  await test.run('photoshop_create_text_layer', { text: 'Şığ Öğün\n2026', x: 60, y: 300, fontSize: 40 });
+  await test.run('photoshop_get_text_layers');
+  await test.run('photoshop_batch_edit_layers', { find: '2026', replace: '2027' });
+  await test.run('photoshop_draw_strokes', {
+    strokes: [{ points: [{ x: 400, y: 300 }, { x: 500, y: 400 }, { x: 600, y: 300 }] }],
+    size: 30,
+    color: RED,
+    ...line,
+  });
+
+  console.log('\n=== Phase 19: Edits on a layer ===');
+  await test.run('photoshop_liquify', { ...line, edits: [{ type: 'push', x: 500, y: 390, radius: 90, dx: 0, dy: 40 }] });
+  await test.run('photoshop_warp_layer', { ...line, style: 'arc', bend: 30 });
+  await test.run('photoshop_flip_layer', { ...line, axis: 'horizontal' });
+  await test.run('photoshop_camera_raw', { ...line, exposure: 1, contrast: 20 });
+  await test.run('photoshop_reduce_noise', { ...line, strength: 6 });
+  await test.run('photoshop_add_reflection', line);
+  await test.run('photoshop_recipe_sticker_outline', { stroke_width: 6 });
+  await test.run('photoshop_create_layer', { name: 'MCP_Gradient' });
+  await test.run('photoshop_fill_gradient', {
+    fromRed: 20, fromGreen: 60, fromBlue: 200, toRed: 240, toGreen: 200, toBlue: 60,
+  });
+  await test.run('photoshop_select_rectangle', { left: 100, top: 100, right: 500, bottom: 400 });
+  await test.run('photoshop_create_layer_mask');
+  await test.run('photoshop_refine_layer_mask', { edge_shift_px: -4, feather_px: 2 });
+  await test.run('photoshop_deselect');
+
+  console.log('\n=== Phase 20: Adjustment layers ===');
+  await test.run('photoshop_adjust_exposure', { exposure: 0.3 });
+  await test.run('photoshop_adjust_vibrance', { vibrance: 20 });
+  await test.run('photoshop_apply_photo_filter', { density: 20 });
+  await test.run('photoshop_apply_gradient_map');
+  await test.run('photoshop_apply_lut', { lut: 'Crisp_Warm.3dl' });
+
+  console.log('\n=== Phase 21: Many files ===');
+  const files = join(exportDir, `run-${Date.now()}`);
+  await test.run('photoshop_list_datasets');
+  await test.run('photoshop_export_layers', { output_dir: join(files, 'layers'), include: 'layers' });
+  await test.run('photoshop_recipe_split_carousel', { slides: 2 });
+  await test.run('photoshop_batch_process_images', {
+    input_dir: assetsDir,
+    output_dir: join(files, 'small'),
+    width_px: 32,
+    format: 'jpg',
+  });
+  await test.run('photoshop_recipe_batch_watermark', { assets_dir: assetsDir, text: 'MCP' });
+  await test.run('photoshop_image_stack', {
+    files: [join(assetsDir, 'asset-a.png'), join(assetsDir, 'asset-b.png')],
+    mode: 'mean',
+  });
+
+  console.log('\n=== Phase 22: Script jobs and settings ===');
+  await test.check('photoshop_get_script_job', async () => {
+    const started = await ok(test, 'photoshop_execute_script', {
+      background: true,
+      code: 'mcpProgress(1, 2); $.sleep(1500); return { answer: 42 };',
+    });
+    const id = started.text.match(/job_id\W+([\w-]+)/)?.[1];
+    const job = await ok(test, 'photoshop_get_script_job', { job_id: id, wait_ms: 20_000 });
+    expect(/42/.test(job.text), `no result in: ${job.text}`);
+    return 'result of a background script received';
+  });
+  await test.check('photoshop_set_home_screen', async () => {
+    const previous = async (show: boolean): Promise<boolean> =>
+      /"previous":\s*true/.test((await ok(test, 'photoshop_set_home_screen', { show })).text);
+    const before = await previous(true);
+    await previous(before);
+    return `left at ${before}`;
+  });
+
+  const needsTemplate = 'needs a template with variables defined by hand';
+  await test.run('photoshop_import_datasets', {}, { skip: needsTemplate });
+  await test.run('photoshop_generate_from_datasets', {}, { skip: needsTemplate });
+  await test.run('photoshop_recipe_csv_to_cards', {}, { skip: needsTemplate });
+  await test.run('photoshop_recipe_passport_photo', {}, { skip: 'needs a portrait' });
+  await test.run('photoshop_install_font', {}, { skip: 'would leave a font on this computer' });
+  await test.run('photoshop_submit_feedback', {}, { skip: 'would send real feedback' });
+}
+
+/** Problems people reported although the tool answered that it had worked. */
+export async function runImageChecks(test: LiveTest): Promise<void> {
+  console.log('\n=== Phase 23: Edits really change the picture ===');
+  const spot = join(test.assetsDir, '..', 'photoshop-mcp-test-spot.png');
+  writePng(spot, 400, 300, (x, y) =>
+    Math.abs(x - 200) < 30 && Math.abs(y - 150) < 30 ? [230, 40, 40] : [60 + (x >> 3), 140, 90 + (y >> 3)]
+  );
+  const around = { left: 160, top: 110, right: 240, bottom: 190 };
+  const targets: Array<[string, string]> = [
+    ['Background layer', ''],
+    ['normal layer', 'app.activeDocument.activeLayer.isBackgroundLayer = false;'],
+    [
+      'layer with its mask selected',
+      `app.activeDocument.activeLayer.isBackgroundLayer = false;
+       var s = function (t) { return stringIDToTypeID(t); };
+       var d = new ActionDescriptor(), r = new ActionReference();
+       d.putClass(s('new'), s('channel'));
+       r.putEnumerated(s('channel'), s('channel'), s('mask'));
+       d.putReference(s('at'), r);
+       d.putEnumerated(s('using'), s('userMaskEnabled'), s('revealAll'));
+       executeAction(s('make'), d, DialogModes.NO);`,
+    ],
+    [
+      'Smart Object',
+      "executeAction(stringIDToTypeID('newPlacedLayer'), undefined, DialogModes.NO);",
+    ],
+  ];
+  for (const [label, prepare] of targets) {
+    for (const [tool, args] of [
+      ['photoshop_content_aware_fill', {}],
+      ['photoshop_adjust_hue_saturation', { hue: 120, saturation: 0, lightness: 0 }],
+    ] as const) {
+      await test.check(`${tool} on a ${label}`, async () => {
+        await ok(test, 'photoshop_open_image', { filePath: spot });
+        try {
+          if (prepare) await script(test, `${prepare} return { ready: true };`);
+          expect(isRed(await colorAt(test, 200, 150)), 'the test picture has no red spot');
+          await ok(test, 'photoshop_select_rectangle', around);
+          const reply = await test.call(tool, args);
+          const after = await colorAt(test, 200, 150);
+          if (reply.isError) return `refused: ${reply.text.slice(0, 160)}`;
+          expect(!isRed(after), `answered "${reply.text.slice(0, 120)}" but the spot is still red`);
+          return `spot is now ${after.join(',')}`;
+        } finally {
+          await test.call('photoshop_close_document', { save: false });
+        }
+      });
+    }
+  }
+
+  console.log('\n=== Phase 24: WebP files ===');
+  const webp = join(test.exportDir, 'webp');
+  mkdirSync(webp, { recursive: true });
+  writeFileSync(join(webp, 'transparent.webp'), TRANSPARENT_WEBP);
+  writeFileSync(join(webp, 'animated.webp'), ANIMATED_WEBP);
+  await test.check('make a large WebP', async () => {
+    await ok(test, 'photoshop_create_document', { width: 6000, height: 4000 });
+    await script(
+      test,
+      `app.activeDocument.activeLayer.applyAddNoise(40, NoiseDistribution.UNIFORM, false); return { ready: true };`
+    );
+    const path = join(webp, 'large.webp');
+    await ok(test, 'photoshop_export_as', { path, format: 'WEBP' });
+    await ok(test, 'photoshop_close_document', { save: false });
+    return `${Math.round(statSync(path).size / 1024)} KB`;
+  });
+  for (const name of ['transparent.webp', 'animated.webp', 'large.webp']) {
+    await test.check(`open and place ${name}`, async () => {
+      const started = Date.now();
+      await ok(test, 'photoshop_open_image', { filePath: join(webp, name) });
+      const opened = Date.now() - started;
+      await ok(test, 'photoshop_place_image', { filePath: join(webp, name), x: 0, y: 0 });
+      await ok(test, 'photoshop_close_document', { save: false });
+      return `opened in ${opened} ms`;
+    });
+  }
+
+  console.log('\n=== Phase 25: Previews ===');
+  const preview = async (args: Record<string, unknown>) => {
+    const { text, image } = await ok(test, 'photoshop_get_preview', args);
+    if (!image) throw new Error('no picture in the answer');
+    return { info: JSON.parse(text.slice(text.indexOf('{'))) as Record<string, number>, image };
+  };
+  await test.check('preview shows the requested document and leaves the other one alone', async () => {
+    await ok(test, 'photoshop_create_document', { width: 900, height: 300, name: 'MCP_Wide' });
+    const wide = await activeDocument(test);
+    await ok(test, 'photoshop_create_document', { width: 200, height: 500, name: 'MCP_Tall' });
+    const tall = await activeDocument(test);
+    for (const document of [wide, tall, wide]) {
+      const { info, image } = await preview({ document_id: document.id, max_dimension_px: 450 });
+      const size = jpegSize(image);
+      const expected = document === wide ? { width: 450, height: 150 } : { width: 180, height: 450 };
+      expect(info.documentId === document.id, `asked for ${document.id}, got ${info.documentId}`);
+      expect(
+        size.width === expected.width && size.height === expected.height,
+        `picture is ${size.width} x ${size.height}, expected ${expected.width} x ${expected.height}`
+      );
+      const active = await activeDocument(test);
+      expect(active.id === document.id, `after the preview "${active.name}" is active`);
+    }
+    return 'three previews of two documents';
+  });
+  await test.check('preview follows every edit', async () => {
+    const seen: Buffer[] = [];
+    await ok(test, 'photoshop_create_layer', { name: 'MCP_Fill' });
+    for (let step = 0; step < 5; step++) {
+      await ok(test, 'photoshop_fill_layer', { red: 40 * step, green: 200 - 40 * step, blue: 90 });
+      const { image } = await preview({ max_dimension_px: 128 });
+      expect(!seen.some((earlier) => earlier.equals(image)), `preview ${step + 1} shows an earlier state`);
+      seen.push(image);
+    }
+    await ok(test, 'photoshop_undo', { steps: 1 });
+    const { image } = await preview({ max_dimension_px: 128 });
+    expect(image.equals(seen[3]), 'preview after undo differs from the one before the edit');
+    return 'five edits and one undo';
+  });
+}
+
+export interface FocusWatch {
+  /** Tools that ran while Photoshop came in front of another program. */
+  stolenBy: string[];
+  /** The Photoshop processes seen during the run. */
+  processes: Set<string>;
+  during(tool: string): void;
+  stop(): void;
+}
+
+/** Windows only: notes when Photoshop takes the focus, and whether it was restarted. */
+export function watchFocus(): FocusWatch | undefined {
+  if (process.platform !== 'win32') return undefined;
+  const watch: FocusWatch = {
+    stolenBy: [],
+    processes: new Set(),
+    during: (tool) => (current = tool),
+    stop: () => child.kill(),
+  };
+  let current = 'before the first tool';
+  const child = spawn(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-Command',
+      `Add-Type -Namespace L -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int p);'
+       $ids = ''; $last = $null
+       while ($true) {
+         $now = (Get-Process Photoshop -ErrorAction SilentlyContinue | ForEach-Object Id) -join '+'
+         if ($now -and $now -ne $ids) { $ids = $now; [Console]::WriteLine("process $now") }
+         $owner = 0; [void][L.W]::GetWindowThreadProcessId([L.W]::GetForegroundWindow(), [ref]$owner)
+         $front = ('+' + $now + '+').Contains("+$owner+")
+         if ($null -ne $last -and $front -and -not $last) { [Console]::WriteLine('front') }
+         $last = $front
+         Start-Sleep -Milliseconds 60
+       }`,
+    ],
+    { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
+  );
+  child.stdout.on('data', (data: Buffer) => {
+    for (const line of data.toString().split(/\r?\n/)) {
+      if (line === 'front') watch.stolenBy.push(current);
+      else if (line.startsWith('process ')) watch.processes.add(line.slice(8));
+    }
+  });
+  return watch;
+}
