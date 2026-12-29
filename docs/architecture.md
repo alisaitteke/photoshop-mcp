@@ -128,7 +128,7 @@ Photoshop runs one script at a time and answers nothing else meanwhile, and kill
 
 ## Error recovery contract
 
-[`src/errors/envelope.ts`](../src/errors/envelope.ts) classifies ExtendScript/runtime failures into typed codes (`no_active_document`, `extendscript_timeout`, `scratch_disk_full`, `photoshop_not_detected`, `photoshop_unreachable`, `photoshop_starting`, `artboard_not_found`, `version_unsupported`, `generative_unavailable`, …) and suggests the next tool (`photoshop_get_state`, `photoshop_execute_script`, `photoshop_list_artboards`, `photoshop_get_capabilities`, etc.).
+[`src/errors/envelope.ts`](../src/errors/envelope.ts) classifies ExtendScript/runtime failures into typed codes (`no_active_document`, `extendscript_timeout`, `scratch_disk_full`, `photoshop_not_detected`, `photoshop_unreachable`, `photoshop_starting`, `photoshop_busy`, `artboard_not_found`, `version_unsupported`, `generative_unavailable`, …) and suggests the next tool (`photoshop_get_state`, `photoshop_execute_script`, `photoshop_list_artboards`, `photoshop_get_capabilities`, etc.).
 
 This is intentional **agent UX design**: hosts can self-correct without guessing, which matters when non-technical users drive Photoshop through natural language.
 

@@ -74,7 +74,7 @@ photoshop_get_script_job({ job_id: "3f9c0a1b2d4e", wait_ms: 20000 })
 
 ### A dialog in Photoshop blocks every call
 
-Every script runs with `app.displayDialogs = DialogModes.NO`, but a few prompts still appear: the save prompt from a bare `doc.close()`, or Save As for `doc.save()` on a document that was never saved. While a dialog is open, Photoshop accepts no scripts, so every tool, including `photoshop_ping`, ends in `extendscript_timeout`. No script can close the dialog. Dismiss it in Photoshop, then ping again.
+Every script runs with `app.displayDialogs = DialogModes.NO`, but a few prompts still appear: the save prompt from a bare `doc.close()`, or Save As for `doc.save()` on a document that was never saved. While a dialog is open, Photoshop accepts no scripts, so every tool, including `photoshop_ping`, ends in `extendscript_timeout`. On Windows most dialogs are recognized right away and tools return `photoshop_busy`, also while Free Transform, crop or text editing is not finished. No script can close the dialog. Dismiss it in Photoshop, then ping again.
 
 - `photoshop_close_document` with `save: true` refuses a never-saved document (`invalid_arguments`) instead of opening Save As. Write the file with `photoshop_save_document`, then close with `save: false`: that tool saves a copy, so the open document still counts as never saved.
 - In `photoshop_execute_script`, always pass `SaveOptions` to `close()` and use `saveAs(file, options)` for new documents.

@@ -18,6 +18,12 @@ describe('text typography ExtendScript snippets', () => {
     expect(jsx).not.toContain('.replace(/[');
   });
 
+  it('writes line breaks as carriage returns, the only ones Photoshop breaks at', () => {
+    const line = 'contents = "Hello\\rworld"';
+    expect(ExtendScriptSnippets.createTextLayer('Hello\nworld')).toContain(line);
+    expect(ExtendScriptSnippets.updateTextContent('Hello\r\nworld')).toContain(line);
+  });
+
   it('setTextStyle writes TextItem.tracking and leading', () => {
     const jsx = ExtendScriptSnippets.setTextStyle('{tracking:120,leading:48,alignment:"CENTER"}');
     expect(jsx).toContain('t.tracking = opts.tracking');

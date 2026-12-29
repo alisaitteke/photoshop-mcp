@@ -34,6 +34,7 @@ export type PhotoshopErrorCode =
   | 'photoshop_app_not_resolved'
   | 'photoshop_not_detected'
   | 'photoshop_starting'
+  | 'photoshop_busy'
   | 'unknown';
 
 export interface PhotoshopErrorEnvelope {
@@ -220,6 +221,12 @@ const STARTUP_IO_ERROR_PATTERN = /\berror 52\b/i;
 const STARTUP_HINT =
   'Photoshop is still starting and its scripting engine cannot load scripts yet. Wait a few seconds, then call photoshop_ping again until it succeeds.';
 
+/** Written by the Windows bridge when Photoshop rejects the call before running the script. */
+const PHOTOSHOP_BUSY_PATTERN = /\bphotoshop_busy\b/;
+
+const PHOTOSHOP_BUSY_HINT =
+  'Photoshop does not accept scripts right now, so nothing was changed. A dialog is open in Photoshop (a save prompt, a warning or a sign-in window), or an edit is not finished (Free Transform, crop or text being typed). Scripts cannot close it. Ask the user to finish or close it in Photoshop, then call photoshop_ping.';
+
 export function classifyError(message: string): PhotoshopErrorEnvelope {
   if (SCRATCH_DISK_FULL_PATTERN.test(message)) {
     return scratchDiskFullEnvelope(message);
@@ -229,6 +236,14 @@ export function classifyError(message: string): PhotoshopErrorEnvelope {
       ok: false,
       code: 'photoshop_starting',
       message: `${message.trim()} ${STARTUP_HINT}`,
+      suggested_next_tool: 'photoshop_ping',
+    };
+  }
+  if (PHOTOSHOP_BUSY_PATTERN.test(message)) {
+    return {
+      ok: false,
+      code: 'photoshop_busy',
+      message: `${message.trim()} ${PHOTOSHOP_BUSY_HINT}`,
       suggested_next_tool: 'photoshop_ping',
     };
   }
