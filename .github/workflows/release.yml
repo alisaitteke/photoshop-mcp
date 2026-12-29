@@ -136,6 +136,8 @@ jobs:
           fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          # npm keeps 10 logs, and the build scripts it runs push its own log out.
+          NPM_CONFIG_LOGS_MAX: 100
 
       - name: Wait for npm version (publish-time scan)
         run: |
