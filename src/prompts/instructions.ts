@@ -67,6 +67,11 @@ Recipe tools over atomic chains
 - Same steps on several image files, background removal included:
   \`photoshop_batch_process_images\` once, not one call per file. Several layers:
   \`photoshop_batch_edit_layers\` or \`photoshop_export_layers\`.
+- Buttons, boxes, lines and arrows: \`photoshop_create_shape\`, not a filled
+  selection. Shapes stay editable.
+- An overlay exported at canvas size: \`photoshop_place_image\` with
+  \`original_size: true\`. Filling a selection you just made:
+  \`photoshop_fill_layer\` with \`require_selection: true\`.
 
 Units & conventions
 - All numeric coordinates, widths, heights and bounds are pixels. The server

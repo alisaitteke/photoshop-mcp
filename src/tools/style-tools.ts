@@ -7,7 +7,7 @@ import {
   parseSnippetResult,
   runSnippet,
 } from './atomic-shared.js';
-import { reflectionTool } from './reflection.js';
+import { reflectionTool } from './reflection-tools.js';
 
 const LAYER_STYLES = ['drop_shadow', 'outer_glow', 'stroke', 'bevel_emboss'] as const;
 type LayerStyle = (typeof LAYER_STYLES)[number];

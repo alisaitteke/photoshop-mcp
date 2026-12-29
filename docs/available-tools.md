@@ -1,6 +1,6 @@
 # Available Tools
 
-**133 tools total** — 116 atomic `photoshop_*` tools plus 17 recipe `photoshop_recipe_*` workflows (single undo step each).
+**143 tools total** — 126 atomic `photoshop_*` tools plus 17 recipe `photoshop_recipe_*` workflows (single undo step each).
 
 Reference for all atomic `photoshop_*` MCP tools exposed by this server (parameters, examples, and return shapes).
 
@@ -204,6 +204,7 @@ Create a text layer. Optional typography fields avoid a follow-up `execute_scrip
 - `kind` (string, optional): `point` or `paragraph`
 - `box_width` / `box_height` (number, optional): Paragraph text box size in pixels (implies `kind=paragraph`)
 - `alignment` (string, optional): LEFT, CENTER, RIGHT, LEFTJUSTIFIED, CENTERJUSTIFIED, RIGHTJUSTIFIED, FULLYJUSTIFIED
+- `direction` (string, optional): `ltr` or `rtl`. Text that starts in Arabic, Hebrew or another right-to-left script gets `rtl` on its own
 - `red` / `green` / `blue` (number, optional): Text color 0–255
 
 ```javascript
@@ -230,6 +231,7 @@ Fill the active layer with a solid color.
 - `red` (number, required): Red component (0-255)
 - `green` (number, required): Green component (0-255)
 - `blue` (number, required): Blue component (0-255)
+- `require_selection` (boolean, optional): fail when nothing is selected. Without it, the whole layer is filled then
 
 ```javascript
 // Example: Fill with blue
@@ -239,6 +241,69 @@ photoshop_fill_layer({
   blue: 255
 })
 ```
+
+#### `photoshop_fill_gradient`
+Two-color linear gradient, painted on the active layer or added as its own layer.
+
+**Parameters:**
+- `fromRed`, `fromGreen`, `fromBlue`, `toRed`, `toGreen`, `toBlue` (number, required): 0-255
+- `direction` (string, optional): `left_to_right` (default), `right_to_left`, `top_to_bottom`, `bottom_to_top`
+- `editable` (boolean, optional): add a gradient fill layer instead of painting. Its colors and angle stay editable in Photoshop
+
+### Shapes & Drawing
+
+#### `photoshop_create_shape`
+Create a vector shape layer. It stays sharp at any size, and its color and outline can change later.
+
+**Parameters:**
+- `shape` (string, required), with its own fields in document pixels:
+
+| `shape` | Fields |
+|---|---|
+| `rectangle` | `x`, `y`, `width`, `height`, `corner_radius` (one number, or 4 from the top left corner clockwise) |
+| `ellipse` | `x`, `y`, `width`, `height` |
+| `line` | `x1`, `y1`, `x2`, `y2`, `thickness` (default 4) |
+| `arrow` | as `line`, points at `x2`, `y2`; `head_length`, `head_width` |
+| `polygon` | `points`: at least 3 of `{ x, y }` |
+| `path` | `points` with optional Bézier handles `in_x`, `in_y`, `out_x`, `out_y` |
+| `selection` | traces the active selection; `tolerance_px` 0.5 to 10 (default 2) |
+
+- `fill` (object or null, optional): `{ red, green, blue }`, default black. `null` leaves only the outline
+- `stroke` (object, optional): `{ red, green, blue, width, align }`; `align` is `inside` (default), `center` or `outside`
+- `opacity` (number, optional), `layer_name` (string, optional)
+
+Rectangles and ellipses keep their live properties in Photoshop; the others are vector paths. Works in RGB, CMYK, Grayscale and Lab documents.
+
+```javascript
+// Example: a rounded button
+photoshop_create_shape({
+  shape: "rectangle",
+  x: 100, y: 80, width: 240, height: 64,
+  corner_radius: 16,
+  fill: { red: 30, green: 110, blue: 240 },
+  layer_name: "CTA"
+})
+```
+
+#### `photoshop_set_shape_style`
+Change the look of an existing shape layer. Fields that are left out stay as they are.
+
+**Parameters:**
+- `fill`, `stroke` (object or null, optional): as above; `null` removes it
+- `corner_radius` (number or 4 numbers, optional): only for a rectangle that is still live
+- `layer_name` (string, optional): default is the active layer
+
+#### `photoshop_draw_strokes`
+Draw with the Photoshop brush on a new pixel layer, for sketches and hand-drawn marks. The brush, tool and color you had are put back.
+
+**Parameters:**
+- `strokes` (array, required): up to 200, each with `points` (`{ x, y }`, 2 or more) and optional `closed`, `size`, `color`
+- `size` (number, optional): brush diameter in pixels (default 8)
+- `hardness` (number, optional): 0 to 100 (default 100)
+- `color` (object, optional): `{ red, green, blue }`, default black
+- `smooth` (boolean, optional): curve through the points (default true)
+- `opacity` (number, optional), `layer_name` (string, optional)
+
 
 #### `photoshop_get_layers`
 List layers in the active document in panel order, top first, with nested groups included. Reading does not change the active layer or visibility.
@@ -468,6 +533,43 @@ Rotate the active layer.
 photoshop_rotate_layer({ degrees: 45 })
 ```
 
+#### `photoshop_flip_layer`
+Mirror one layer or group around its own center. Text, shapes and Smart Objects stay editable.
+
+**Parameters:**
+- `axis` (string, required): `horizontal` swaps left and right, `vertical` swaps top and bottom
+- `layer_name` (string, optional)
+
+#### `photoshop_warp_layer`
+Bend a whole layer with a Photoshop warp preset. Text stays live text and Smart Objects stay editable; a pixel layer is changed for good.
+
+**Parameters:**
+- `style` (string, required): `arc`, `arc_lower`, `arc_upper`, `arch`, `bulge`, `shell_lower`, `shell_upper`, `flag`, `wave`, `fish`, `rise`, `fisheye`, `inflate`, `squeeze`, `twist`
+- `bend`, `horizontal_distortion`, `vertical_distortion` (number, optional): -100 to 100
+- `orientation` (string, optional): `horizontal` (default) or `vertical`
+- `layer_name` (string, optional)
+
+#### `photoshop_liquify`
+Push, enlarge or shrink round areas, for example to slim a face or narrow a waist. The Liquify filter itself cannot be scripted, so this uses displacement maps and gives the same kind of edit as its Forward Warp, Bloat and Pucker brushes.
+
+**Parameters:**
+- `edits` (array, required), applied in order. Each has `type`, `x`, `y` and `radius` in document pixels
+  - `push`: `dx`, `dy`, at most 4 times the radius
+  - `bloat`, `pucker`: `strength` 1 to 100 (default 30)
+- `layer_name` (string, optional)
+
+A pixel layer is changed directly. Text, shapes and Smart Objects are kept and hidden, and a pixel copy named `<layer> (liquify)` is changed instead.
+
+```javascript
+// Example: slimmer cheeks
+photoshop_liquify({
+  edits: [
+    { type: "push", x: 420, y: 900, radius: 160, dx: 18, dy: 0 },
+    { type: "push", x: 880, y: 900, radius: 160, dx: -18, dy: 0 }
+  ]
+})
+```
+
 ### Filters
 
 #### `photoshop_apply_gaussian_blur`
@@ -563,6 +665,17 @@ photoshop_apply_smart_blur({
 ```
 
 **Returns:** JSON `{ ok, summary, details: { filter, radius, threshold, mode, quality, context } }`.
+
+#### `photoshop_reduce_noise`
+Reduce Noise on a pixel layer, or as a smart filter on a Smart Object.
+
+**Parameters** (all optional):
+- `strength` (number): 0 to 10 (default 6)
+- `preserve_details` (number): percent (default 60)
+- `color_noise` (number): percent (default 45)
+- `sharpen_details` (number): percent (default 25)
+- `remove_jpeg_artifacts` (boolean): default false
+- `layer_name` (string)
 
 ### Color Adjustments
 
@@ -730,10 +843,18 @@ Update text content of active text layer.
 photoshop_update_text_content({ text: "New Text" })
 ```
 
+#### `photoshop_get_text_layers`
+Read font, size, line height, tracking, color, alignment and direction of text layers, including mixed styles inside one layer. Sizes are given in points and in document pixels, with free transform scaling included. Nothing in the document changes.
+
+**Parameters** (all optional):
+- `layer_name` (string): default is every text layer, top first
+- `limit` (number): 1 to 200 (default 50)
+- `offset` (number): `next_offset` from the previous call
+
 #### `photoshop_set_text_style`
 Layer-wide typography on the active text layer (tracking, leading, paragraph box, alignment, font, size, color).
 
-**Parameters:** all optional, at least one required — same names as `photoshop_create_text_layer` style fields (`tracking`, `leading`, `auto_leading`, `kind`, `box_width`, `box_height`, `alignment`, `fontName`, `fontSize`, `red`/`green`/`blue`).
+**Parameters:** all optional, at least one required — same names as `photoshop_create_text_layer` style fields (`tracking`, `leading`, `auto_leading`, `kind`, `box_width`, `box_height`, `alignment`, `direction`, `fontName`, `fontSize`, `red`/`green`/`blue`).
 
 ```javascript
 photoshop_set_text_style({
@@ -1134,6 +1255,9 @@ Place an image file as a layer in the active document.
 - `filePath` (string, required): Full path to the image file
 - `x` (number, optional): Absolute canvas X of the placed layer **top-left**, in pixels (default: 0 = document left edge)
 - `y` (number, optional): Absolute canvas Y of the placed layer **top-left**, in pixels (default: 0 = document top edge)
+- `original_size` (boolean, optional): one image pixel per document pixel. `x`/`y` then place the corner of the whole image, transparent margins included
+
+Photoshop scales a placed file when its resolution differs from the document or when it is larger than the canvas. The result reports `scale_percent` and `image_bounds`. Use `original_size: true` for an overlay that was exported at the size of the canvas.
 
 `x`/`y` are **not** an offset from Photoshop's default centered Place. After Place, the server translates the layer so `layer.bounds` top-left matches `(x, y)`.
 
@@ -1147,7 +1271,7 @@ photoshop_place_image({
 ```
 
 #### `photoshop_open_image`
-Open an image file as a new document.
+Open an image file as a new document. Camera RAW files (ARW, CR2, CR3, DNG, NEF, RAF and more) open with their Camera Raw settings and without its window; the result says when the document is ready for edits. HEIC and HIF files open too.
 
 **Parameters:**
 - `filePath` (string, required): Full path to the image file
@@ -1206,6 +1330,16 @@ Apply a layer effect (Action Manager `layerEffects`) to the active layer.
 photoshop_apply_layer_style({ style: "drop_shadow", opacity: 55, size: 14, distance: 10 })
 ```
 
+#### `photoshop_add_reflection`
+Add a mirrored copy below a cut-out object that fades out downwards. The object itself does not change.
+
+**Parameters** (all optional):
+- `opacity` (number): 1 to 100 (default 40)
+- `length_pct` (number): where it has faded out, in percent of the object height (default 50)
+- `gap_px` (number): space between object and reflection (default 0)
+- `blur_px` (number): default 0
+- `layer_name` (string)
+
 #### `photoshop_recipe_sticker_outline`
 One-click sticker / white-border outline. In `single` mode it applies a solid stroke **and** an optional soft drop shadow as one layer style (use this instead of calling `photoshop_apply_layer_style` twice — the atomic tool applies one effect at a time and overwrites the previous one). In `die_cut` mode it builds the classic double outline — a white border plus a thin dark outer line — by adding two stroked copies of the active layer. Both run in a single undoable step. Other layer effects already on the layer (outer glow, bevel, color/gradient/pattern overlays) are preserved; only the stroke and the drop shadow are set or replaced.
 
@@ -1251,7 +1385,25 @@ Exposure adjustment layer. **Parameters:** `exposure` (stops, default 0.5), `off
 Photo Filter adjustment layer (warming/cooling/tint). **Parameters:** `red`, `green`, `blue` (default 236/138/0 ≈ warming 85), `density` (0-100, default 25), `preserve_luminosity` (default true)
 
 #### `photoshop_apply_gradient_map`
-Gradient Map adjustment layer (black→white). **Parameters:** `reverse` (boolean, default false)
+Gradient Map adjustment layer (black→white by default). **Parameters:** `colors` (2 to 10 of `{ red, green, blue, position? }` from dark to bright tones; `position` is 0-100), `reverse` (boolean, default false)
+
+#### `photoshop_camera_raw`
+Light, color and detail with the Camera Raw filter, without opening its window. The layer becomes a Smart Object, and the filter stays editable in the Layers panel.
+
+**Parameters** (at least one other than 0):
+- `exposure` (number): -5 to 5
+- `temperature`, `tint`, `contrast`, `highlights`, `shadows`, `whites`, `blacks`, `texture`, `clarity`, `dehaze`, `vibrance`, `saturation`, `vignette` (number): -100 to 100
+- `sharpening` (number): 0 to 150
+- `noise_reduction`, `color_noise_reduction` (number): 0 to 100
+- `replace` (boolean): remove earlier Camera Raw filters from the layer first
+- `layer_name` (string)
+
+Needs an RGB or Grayscale document. A Camera Raw window that is already open blocks every script until it is closed.
+
+```javascript
+// Example: open the shadows of a hazy photo
+photoshop_camera_raw({ exposure: 0.3, shadows: 25, dehaze: 15 })
+```
 
 ### Data-Driven Graphics
 
@@ -1348,13 +1500,14 @@ photoshop_image_stack({
 Each tool returns `details.items` with a `status` per file or layer: `ok`, `unchanged`, `skipped`, `failed` or `not_attempted`. One failure does not stop the rest. All three use a 600s script timeout.
 
 #### `photoshop_batch_process_images`
-Remove the background, resize and export a folder or list of images. Source files are never modified.
+Correct light and color, remove the background, resize and export a folder or list of images, camera RAW files included. Source files are never modified.
 
 **Parameters:**
 - `input_dir` (string) or `files` (string[]): absolute paths; subfolders are not read
 - `output_dir` (string, required): created if missing; a relative path goes under `~/.photoshop-mcp/exports`
 - `remove_background` (boolean, optional): runs `photoshop_recipe_remove_background` on each image
 - `cutout` (object, optional): [background removal options](#background-removal-options) for every image; needs `remove_background: true`
+- `camera_raw` (object, optional): the settings of [`photoshop_camera_raw`](#photoshop_camera_raw) for every image, applied before the background is removed
 - `width_px`, `height_px` (number, optional): maximum size, aspect ratio kept
 - `allow_upscale` (boolean, optional): enlarge smaller images too (default: false)
 - `format` (string, optional): `png` (default) or `jpg`; `jpg` fills transparent areas with white
@@ -1371,6 +1524,14 @@ photoshop_batch_process_images({
   remove_background: true,
   width_px: 2000,
   height_px: 2000
+})
+
+// Example: a RAW shoot to JPG
+photoshop_batch_process_images({
+  input_dir: "/Users/username/Shoot",
+  output_dir: "/Users/username/Shoot/jpg",
+  format: "jpg",
+  camera_raw: { exposure: 0.3, shadows: 20 }
 })
 ```
 
