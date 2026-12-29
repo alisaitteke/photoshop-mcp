@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-29
+
+[v1.8.2...v1.9.0](https://github.com/alisaitteke/photoshop-mcp/compare/v1.8.2...v1.9.0)
+
 ### Added
 
 - `photoshop_set_home_screen` turns the Home screen and its "What's new" pages on or off.

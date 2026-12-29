@@ -1,7 +1,7 @@
 {
   "name": "photoshop-mcp",
   "displayName": "Photoshop MCP",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "description": "Control Adobe Photoshop from Cursor — 143 tools, recipes, generative AI.",
   "author": {
     "name": "Ali Sait Teke"
