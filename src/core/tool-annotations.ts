@@ -142,6 +142,8 @@ export const TOOL_ANNOTATIONS: Record<string, PhotoshopToolAnnotations> = {
   photoshop_generate_image: edit(false, true),
   photoshop_neural_filter: harm(false, true),
 
+  photoshop_create_shape: edit(false),
+  photoshop_set_shape_style: edit(true),
   photoshop_apply_layer_style: edit(true),
 
   photoshop_apply_lut: edit(false),
