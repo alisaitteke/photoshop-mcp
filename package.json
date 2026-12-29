@@ -28,7 +28,7 @@
     "build": "npm run build:server && npm run build:web",
     "build:preview-app": "node scripts/build-preview-app.mjs",
     "build:server": "node scripts/build-preview-app.mjs && node scripts/clean-dist.mjs && tsc",
-    "build:web": "npm --prefix web install --no-audit --no-fund && npm --prefix web run build",
+    "build:web": "cd web && npm install --no-audit --no-fund && npm run build",
     "build:site": "npm --prefix site run build",
     "start": "node dist/index.js",
     "start:ui": "node dist/ui/cli.js",
