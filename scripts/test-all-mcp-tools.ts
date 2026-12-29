@@ -224,6 +224,8 @@ async function main(): Promise<void> {
 
   console.log('\n=== Phase 1: Document ===');
   await t.run('photoshop_create_document', { width: 800, height: 600 }, { required: true });
+  await t.run('photoshop_get_document_info');
+  await t.run('photoshop_list_documents');
 
   {
     const docInfoResult = await client.callTool({ name: 'photoshop_get_document_info', arguments: {} });

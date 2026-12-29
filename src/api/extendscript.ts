@@ -256,26 +256,57 @@ function __mcp_exportDoc(doc, outFile, format, quality) {
     doc.exportDocument(outFile, ExportType.SAVEFORWEB, opts);
     return { ok: true, method: 'save_for_web' };
   }
-  var saveCandidates = format === 'WEBP'
-    ? ['WebPSaveOptions']
-    : ['AVIFSaveOptions', 'AvifSaveOptions'];
-  var lastError = '';
-  for (var c = 0; c < saveCandidates.length; c++) {
-    try {
-      var opts2 = eval('new ' + saveCandidates[c] + '()');
-      try { opts2.quality = quality; } catch (eQ) {}
-      doc.saveAs(outFile, opts2, true, Extension.LOWERCASE);
-      return { ok: true, method: 'native_save_as' };
-    } catch (eSave) {
-      lastError = eSave.message || String(eSave);
+  var previous = app.activeDocument;
+  var copy = null;
+  try {
+    app.activeDocument = doc;
+    if (doc.mode !== DocumentMode.RGB || (format === 'WEBP' && doc.bitsPerChannel !== BitsPerChannelType.EIGHT)) {
+      copy = doc.duplicate('__mcp_export__', true);
+      app.activeDocument = copy;
+      if (copy.mode !== DocumentMode.RGB) copy.changeMode(ChangeMode.RGB);
+      if (format === 'WEBP') copy.bitsPerChannel = BitsPerChannelType.EIGHT;
     }
+    __mcp_saveCopyAs(outFile, format, quality);
+    if (!new File(outFile.fsName || outFile.path).exists) throw new Error('no file was written');
+    return { ok: true, method: 'native_save_as' };
+  } catch (eSave) {
+    return {
+      ok: false,
+      code: 'version_unsupported',
+      message: format + ' export not available in this Photoshop build: ' + (eSave.message || String(eSave)),
+      suggested_next_tool: 'photoshop_save_document'
+    };
+  } finally {
+    if (copy) copy.close(SaveOptions.DONOTSAVECHANGES);
+    app.activeDocument = previous;
   }
-  return {
-    ok: false,
-    code: 'version_unsupported',
-    message: format + ' export not available in this Photoshop build: ' + lastError,
-    suggested_next_tool: 'photoshop_save_document'
-  };
+}
+
+/** The DOM has no save options for WebP and AVIF. */
+function __mcp_saveCopyAs(outFile, format, quality) {
+  var id = function (name) { return app.stringIDToTypeID(name); };
+  var options = new ActionDescriptor();
+  if (format === 'WEBP') {
+    options.putEnumerated(id('compression'), id('WebPCompression'), id('compressionLossy'));
+    options.putInteger(id('quality'), quality);
+  } else {
+    options.putEnumerated(id('colorCompression'), id('AVIFCompression'), id('compressionLossy'));
+    options.putInteger(id('colorQuality'), quality);
+    options.putEnumerated(id('alphaCompression'), id('AVIFCompression'), id('compressionLossless'));
+    options.putInteger(id('alphaQuality'), 100);
+    options.putEnumerated(id('colorFormat'), id('AVIFColorFormat'), id('AVIFFormat444'));
+    options.putEnumerated(id('sampleDepth'), id('AVIFSampleDepth'), id('AVIFDepth10bit'));
+    options.putInteger(id('encoderSpeed'), 6);
+  }
+  options.putBoolean(id('includeXMPData'), false);
+  options.putBoolean(id('includeEXIFData'), false);
+  options.putBoolean(id('includePsExtras'), false);
+  var save = new ActionDescriptor();
+  save.putObject(id('as'), id(format === 'WEBP' ? 'WebPFormat' : 'AVIFFormat'), options);
+  save.putPath(id('in'), outFile);
+  save.putBoolean(id('copy'), true);
+  save.putBoolean(id('lowerCase'), true);
+  executeAction(id('save'), save, DialogModes.NO);
 }
 `;
 
@@ -3202,6 +3233,15 @@ export const ExtendScriptSnippets = {
     if (app.documents.length === 0) {
       throw new Error('No active document');
     }
+    var layer = app.activeDocument.activeLayer;
+    if (layer.typename === 'LayerSet' || layer.kind !== LayerKind.NORMAL) {
+      return {
+        ok: false,
+        code: 'layer_not_raster',
+        message: 'Content-aware fill needs a pixel layer, and "' + layer.name + '" is not one. Rasterize it first, or activate the layer that holds the pixels.',
+        suggested_next_tool: 'photoshop_rasterize_layer'
+      };
+    }
     __mcp_targetLayerPixels();
 
     var doc = app.activeDocument;
@@ -4933,12 +4973,11 @@ export const ExtendScriptSnippets = {
    * Classic "remove tourists with median stack" without any generative AI.
    */
   imageStackMode: (files: string[], mode: string) => {
-    const filesJson = JSON.stringify(files.map((f) => jsString(f)));
     const modeId = jsString(mode);
     return `
     ${helperFunctions}
 
-    var files = [${filesJson}];
+    var files = [${files.map((file) => jsStringLiteral(file)).join(', ')}];
     if (files.length < 2) {
       throw new Error('stack_needs_two_files: image stack requires at least 2 images');
     }

@@ -47,7 +47,8 @@ async function activeDocument(test: LiveTest): Promise<{ id: number; name: strin
 async function colorAt(test: LiveTest, x: number, y: number): Promise<number[]> {
   const { rgb } = await script<{ rgb: number[] }>(
     test,
-    `var s = app.activeDocument.colorSamplers.add([UnitValue(${x}, 'px'), UnitValue(${y}, 'px')]);
+    `app.activeDocument.activeChannels = app.activeDocument.componentChannels;
+     var s = app.activeDocument.colorSamplers.add([UnitValue(${x}, 'px'), UnitValue(${y}, 'px')]);
      var c = s.color.rgb;
      var rgb = [Math.round(c.red), Math.round(c.green), Math.round(c.blue)];
      s.remove();
@@ -190,8 +191,8 @@ export async function runImageChecks(test: LiveTest): Promise<void> {
       await test.check(`${tool} on a ${label}`, async () => {
         await ok(test, 'photoshop_open_image', { filePath: spot });
         try {
-          if (prepare) await script(test, `${prepare} return { ready: true };`);
           expect(isRed(await colorAt(test, 200, 150)), 'the test picture has no red spot');
+          if (prepare) await script(test, `${prepare} return { ready: true };`);
           await ok(test, 'photoshop_select_rectangle', around);
           const reply = await test.call(tool, args);
           const after = await colorAt(test, 200, 150);
@@ -232,16 +233,36 @@ export async function runImageChecks(test: LiveTest): Promise<void> {
     });
   }
 
+  await test.check('export AVIF', async () => {
+    await ok(test, 'photoshop_open_image', { filePath: spot });
+    const path = join(webp, 'spot.avif');
+    await ok(test, 'photoshop_export_as', { path, format: 'AVIF' });
+    await ok(test, 'photoshop_close_document', { save: false });
+    return `${statSync(path).size} bytes`;
+  });
+
   console.log('\n=== Phase 25: Previews ===');
   const preview = async (args: Record<string, unknown>) => {
     const { text, image } = await ok(test, 'photoshop_get_preview', args);
     if (!image) throw new Error('no picture in the answer');
     return { info: JSON.parse(text.slice(text.indexOf('{'))) as Record<string, number>, image };
   };
-  await test.check('preview shows the requested document and leaves the other one alone', async () => {
-    await ok(test, 'photoshop_create_document', { width: 900, height: 300, name: 'MCP_Wide' });
+  /** The files differ even for the same picture, so the color is read from an opened copy. */
+  const previewColor = async (): Promise<number[]> => {
+    const { image } = await preview({ max_dimension_px: 128 });
+    const path = join(test.exportDir, 'preview.jpg');
+    writeFileSync(path, image);
+    const before = await activeDocument(test);
+    await ok(test, 'photoshop_open_image', { filePath: path });
+    const color = await colorAt(test, 10, 10);
+    await ok(test, 'photoshop_close_document', { save: false });
+    await ok(test, 'photoshop_set_active_document', { document_id: before.id });
+    return color;
+  };
+  await test.check('preview shows the requested document and leaves the active one alone', async () => {
+    await ok(test, 'photoshop_create_document', { width: 900, height: 300 });
     const wide = await activeDocument(test);
-    await ok(test, 'photoshop_create_document', { width: 200, height: 500, name: 'MCP_Tall' });
+    await ok(test, 'photoshop_create_document', { width: 200, height: 500 });
     const tall = await activeDocument(test);
     for (const document of [wide, tall, wide]) {
       const { info, image } = await preview({ document_id: document.id, max_dimension_px: 450 });
@@ -253,23 +274,23 @@ export async function runImageChecks(test: LiveTest): Promise<void> {
         `picture is ${size.width} x ${size.height}, expected ${expected.width} x ${expected.height}`
       );
       const active = await activeDocument(test);
-      expect(active.id === document.id, `after the preview "${active.name}" is active`);
+      expect(active.id === tall.id, `document ${active.id} is active, it was ${tall.id}`);
     }
     return 'three previews of two documents';
   });
   await test.check('preview follows every edit', async () => {
-    const seen: Buffer[] = [];
+    const shows = async (red: number, label: string): Promise<void> => {
+      const color = await previewColor();
+      expect(Math.abs(color[0] - red) < 12, `${label}: red should be ${red}, the preview has ${color.join(',')}`);
+    };
     await ok(test, 'photoshop_create_layer', { name: 'MCP_Fill' });
-    for (let step = 0; step < 5; step++) {
-      await ok(test, 'photoshop_fill_layer', { red: 40 * step, green: 200 - 40 * step, blue: 90 });
-      const { image } = await preview({ max_dimension_px: 128 });
-      expect(!seen.some((earlier) => earlier.equals(image)), `preview ${step + 1} shows an earlier state`);
-      seen.push(image);
+    for (const red of [20, 120, 220]) {
+      await ok(test, 'photoshop_fill_layer', { red, green: 60, blue: 90 });
+      await shows(red, 'after an edit');
     }
     await ok(test, 'photoshop_undo', { steps: 1 });
-    const { image } = await preview({ max_dimension_px: 128 });
-    expect(image.equals(seen[3]), 'preview after undo differs from the one before the edit');
-    return 'five edits and one undo';
+    await shows(120, 'after undo');
+    return 'three edits and one undo';
   });
 }
 

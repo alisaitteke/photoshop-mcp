@@ -189,7 +189,7 @@ function fakePhotoshop(options: FakeOptions = {}) {
 
   const run = (snippet: string): Record<string, unknown> =>
     runInNewContext(`(function () {${snippet}\n})()`, sandbox) as Record<string, unknown>;
-  return { state, run };
+  return { state, layer, run };
 }
 
 const PIXEL_SNIPPETS: Array<[string, () => string]> = [
@@ -250,6 +250,19 @@ describe.each(PIXEL_SNIPPETS)('%s', (_name, snippet) => {
     const ps = fakePhotoshop({ noHistoryId: true });
     ps.run(snippet());
     expect(ps.state.pixelEdits).toHaveLength(1);
+  });
+});
+
+describe('content-aware fill on a layer without pixels', () => {
+  it.each(['SMART', 'TEXT'])('names the layer instead of failing in Photoshop (%s)', (kind) => {
+    const { run, state, layer } = fakePhotoshop();
+    layer.kind = kind;
+    expect(run(ExtendScriptSnippets.contentAwareFill())).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('"photo"'),
+      suggested_next_tool: 'photoshop_rasterize_layer',
+    });
+    expect(state.pixelEdits).toEqual([]);
   });
 });
 
