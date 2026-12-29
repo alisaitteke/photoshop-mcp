@@ -54,12 +54,12 @@ nothing is sent to TypeSafe; with it, prompts also go to `api.typesafe.ai`.
 Routes, thresholds and the off switch:
 [`docs/standalone-ui.md`](docs/standalone-ui.md#jev-intent-routing-experimental-opt-in).
 
-## New: batches and cleaner cut-outs
+## New: batches, cut-outs, shapes and photo edits
 
-Work through a whole folder, decide what a cut-out keeps, and rename layers or
-change text across a document. Edits inside a document are one undo step per call.
+Work through a whole folder, decide what a cut-out keeps, correct the light of a photo,
+and add shapes, brush strokes or bent text. Edits inside a document are one undo step per call.
 
-<img src="./images/feature-gallery.jpg" alt="Six examples: a folder of product images and their transparent PNGs; a logo cut-out with the white inside kept; a cut-out edge before and after cleaning up a pale line; a mug cut out with its shadow kept; a poster where 2026 became 2027; layer listing of a 1001-layer file, 19.0 s before and 0.45 s now" width="100%" />
+<img src="./images/feature-gallery.jpg" alt="Twelve examples: a folder of product images and their transparent PNGs; a logo cut-out with the white inside kept; a cut-out edge before and after cleaning up a pale line; a mug cut out with its shadow kept; a dark photo of a mug before and after light and color correction; a rubber duck with a bigger eye, longer beak and raised tail; gray boxes and an arrow, then the same shapes in color with round corners; a text line bent into an arc; a cactus with a hand-drawn face; a bottle with a reflection below it; a poster where 2026 became 2027; layer listing of a 1001-layer file, 19.0 s before and 0.45 s now" width="100%" />
 
 Long scripts can run in the background while you check their progress.
 
@@ -73,6 +73,8 @@ Long scripts can run in the background while you check their progress.
 - 🎞️ **Make carousels** — split one wide design into seamless, numbered slides
 - 💧 **Watermark in bulk** — a whole folder of photos in one go, originals untouched
 - 🗂️ **Work in batches** — cut out, resize and export a folder of images, save layers as PNGs, rename many layers at once
+- ☀️ **Correct photos** — light, white balance, haze and noise, camera RAW folders included
+- 🔷 **Draw and shape** — editable buttons, arrows and lines, brush strokes, liquify-style reshaping
 - 🎨 **Color grade & more** — film looks, sky replacement, generative fill (Adobe account required)
 - ⏪ **Stay safe** — every multi-step "recipe" is a single undo step in Photoshop
 
