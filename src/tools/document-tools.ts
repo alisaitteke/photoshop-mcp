@@ -142,7 +142,8 @@ export function createDocumentTools(connection: PhotoshopConnection): ToolDefini
             },
             quality: {
               type: 'number',
-              description: 'Quality for JPEG (1-12, default: 8)',
+              description:
+                "Quality for JPEG on Photoshop's 1-12 scale (default: 8). photoshop_export_as uses a 0-100 scale instead.",
               minimum: 1,
               maximum: 12,
               default: 8,
@@ -394,7 +395,31 @@ async function saveDocument(
 ): Promise<ToolResult> {
   const path = args.path as string;
   const format = (args.format as string) || 'PSD';
-  const quality = (args.quality as number) || 8;
+  const rawQuality = args.quality;
+  let quality = 8;
+  if (format.toUpperCase() === 'JPEG' && rawQuality !== undefined && rawQuality !== null) {
+    if (typeof rawQuality !== 'number' || !Number.isFinite(rawQuality)) {
+      return atomicFailure({
+        ok: false,
+        code: 'invalid_arguments',
+        message:
+          "quality must be a number from 1 to 12 on Photoshop's JPEG scale (default 8). photoshop_export_as uses a 0-100 scale instead.",
+        suggested_next_tool: 'photoshop_export_as',
+      });
+    }
+    const rounded = Math.round(rawQuality);
+    if (rounded < 1 || rounded > 12) {
+      return atomicFailure({
+        ok: false,
+        code: 'invalid_arguments',
+        message:
+          `quality ${rawQuality} is out of range for photoshop_save_document: it uses Photoshop's JPEG scale 1-12 (default 8). ` +
+          'photoshop_export_as uses a 0-100 scale; to save a JPEG at 0-100 quality, use photoshop_export_as instead.',
+        suggested_next_tool: 'photoshop_export_as',
+      });
+    }
+    quality = rounded;
+  }
 
   try {
     const apiFactory = new PhotoshopAPIFactory(connection);

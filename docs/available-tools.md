@@ -142,7 +142,7 @@ Export every artboard to a folder (duplicate + crop). Uses a 600s script timeout
 **Parameters:**
 - `folder` (string, required): absolute output directory
 - `format` (string, optional): PNG, JPEG, WEBP, AVIF
-- `quality` (number, optional): 0–100
+- `quality` (number, optional): 0–100 (not the 1-12 scale of `photoshop_save_document`)
 
 ```javascript
 photoshop_export_artboards({ folder: "/tmp/boards", format: "PNG" })
@@ -154,7 +154,7 @@ Save the active document.
 **Parameters:**
 - `path` (string, required): Full path where to save
 - `format` (string, optional): PSD, JPEG, or PNG (default: PSD)
-- `quality` (number, optional): JPEG quality 1-12 (default: 8)
+- `quality` (number, optional): JPEG quality 1-12 on Photoshop's scale (default: 8; not the 0-100 scale of `photoshop_export_as`)
 
 ```javascript
 // Example: Save as JPEG

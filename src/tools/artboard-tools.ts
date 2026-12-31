@@ -106,7 +106,8 @@ export function createArtboardTools(connection: PhotoshopConnection): ToolDefini
             },
             quality: {
               type: 'number',
-              description: 'Quality 0-100 (JPEG/WebP/AVIF)',
+              description:
+                'Quality 0-100 (JPEG/WebP/AVIF). photoshop_save_document uses a 1-12 JPEG scale instead.',
               minimum: 0,
               maximum: 100,
               default: 80,

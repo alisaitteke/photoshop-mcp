@@ -29,7 +29,14 @@ export function createExportTools(connection: PhotoshopConnection): ToolDefiniti
           properties: {
             path: { type: 'string', description: 'Absolute output file path (extension should match format)' },
             format: { type: 'string', enum: EXPORT_FORMATS, description: 'Export format', default: 'PNG' },
-            quality: { type: 'number', description: 'Quality 0-100 (JPEG/WebP/AVIF)', minimum: 0, maximum: 100, default: 80 },
+            quality: {
+              type: 'number',
+              description:
+                'Quality 0-100 (JPEG/WebP/AVIF). photoshop_save_document uses a 1-12 JPEG scale instead.',
+              minimum: 0,
+              maximum: 100,
+              default: 80,
+            },
             artboard_id: {
               type: 'number',
               description:
