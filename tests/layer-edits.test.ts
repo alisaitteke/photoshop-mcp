@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createColorAdjustmentTools } from '../src/tools/color-adjustment-tools.js';
 import { createFilterTools } from '../src/tools/filter-tools.js';
+import { createLayerOrderingTools } from '../src/tools/layer-ordering-tools.js';
 import { createLayerTools } from '../src/tools/layer-tools.js';
 import { createLayerTransformTools } from '../src/tools/layer-transform-tools.js';
 import { createStyleTools } from '../src/tools/style-tools.js';
@@ -21,6 +22,7 @@ function setup(options: FakeActionsOptions = {}) {
   const tools = [
     createColorAdjustmentTools,
     createFilterTools,
+    createLayerOrderingTools,
     createLayerTools,
     createLayerTransformTools,
     createStyleTools,
@@ -34,6 +36,28 @@ function setup(options: FakeActionsOptions = {}) {
     parseToolResult({ content: [{ type: 'text', text: await text(name, args) }] });
   return { ps, run, text };
 }
+
+describe('photoshop_move_layer_to_bottom', () => {
+  it('moves below the last regular layer', async () => {
+    const { ps, text } = setup({ layers: [{ name: 'C' }, { name: 'B' }, { name: 'A' }] });
+    await text('photoshop_move_layer_to_bottom', {});
+    expect(ps.layers.map((layer) => layer.name)).toEqual(['B', 'A', 'C']);
+  });
+
+  it('stops just above the Background layer', async () => {
+    const { ps, text } = setup({
+      layers: [{ name: 'C' }, { name: 'B' }, { name: 'A', background: true }],
+    });
+    await text('photoshop_move_layer_to_bottom', {});
+    expect(ps.layers.map((layer) => layer.name)).toEqual(['B', 'C', 'A']);
+  });
+
+  it('leaves an active bottom layer in place', async () => {
+    const { ps, text } = setup({ layers: [{ name: 'B' }, { name: 'A' }], active: 1 });
+    expect(await text('photoshop_move_layer_to_bottom', {})).toContain('Layer moved to bottom');
+    expect(ps.layers.map((layer) => layer.name)).toEqual(['B', 'A']);
+  });
+});
 
 describe('photoshop_flip_layer', () => {
   it('flips the whole layer and gives the selection back', async () => {

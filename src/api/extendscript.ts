@@ -3824,9 +3824,12 @@ export const ExtendScriptSnippets = {
       throw new Error('Cannot move background layer');
     }
 
-    if (doc.layers.length > 0) {
-      var bottomLayer = doc.layers[doc.layers.length - 1];
-      layer.move(bottomLayer, ElementPlacement.PLACEBEFORE);
+    var bottomLayer = doc.layers[doc.layers.length - 1];
+    if (layer.id !== bottomLayer.id) {
+      var placement = bottomLayer.isBackgroundLayer
+        ? ElementPlacement.PLACEBEFORE
+        : ElementPlacement.PLACEAFTER;
+      layer.move(bottomLayer, placement);
     }
     
     var result = {
